@@ -4,7 +4,7 @@ import { ImageResponse } from "next/og";
 import sharp from "sharp";
 
 export const dynamic = "force-static";
-export const alt = "Pala: a Kréta, átláthatóan. Az Osztályzatok oldal a Pala asztali alkalmazásában.";
+export const alt = "Pala: a Kréta, átláthatóan. A jegyek a Pala böngészőbővítményének felugró ablakában.";
 export const size = {
   width: 1200,
   height: 630,
@@ -26,12 +26,14 @@ const MUTED = "#8c8c94";
 const BORDER = "#34343b";
 const PRIMARY = "#ff8800";
 
-// The app window is drawn larger than the space left for it and runs off the
-// right and bottom edges, so the grades stay readable in a small link preview.
-const SHOT_WIDTH = 1000;
-const SHOT_HEIGHT = 625;
-const SHOT_LEFT = 600;
-const SHOT_TOP = 92;
+// The extension popup (760 x 1160) is centered in the right half and runs off
+// the bottom edge, so the grades stay readable in a small link preview.
+const SHOT_WIDTH = 440;
+const SHOT_HEIGHT = 672;
+const SHOT_LEFT = 680;
+const SHOT_TOP = 64;
+// The text column ends where the right half begins, not where the popup does.
+const TEXT_WIDTH = 600;
 
 async function publicFile(path: string, mime: string): Promise<string> {
   const data = await readFile(join(process.cwd(), "public", path));
@@ -40,7 +42,7 @@ async function publicFile(path: string, mime: string): Promise<string> {
 
 /** ImageResponse cannot decode WebP, so the preview is turned into a PNG of the size it is drawn at. */
 async function appScreenshot(): Promise<string> {
-  const png = await sharp(join(process.cwd(), "public", "previews/desktop-jegyek-dark.webp"))
+  const png = await sharp(join(process.cwd(), "public", "previews/popup-jegyek-dark.webp"))
     .resize(SHOT_WIDTH, SHOT_HEIGHT)
     .png()
     .toBuffer();
@@ -121,7 +123,7 @@ export default async function Image() {
             display: "flex",
             flexDirection: "column",
             justifyContent: "space-between",
-            width: SHOT_LEFT,
+            width: TEXT_WIDTH,
             height: "100%",
             padding: "56px 0 56px 64px",
           }}
