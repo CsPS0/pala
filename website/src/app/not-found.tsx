@@ -15,8 +15,8 @@ import { Footer } from "@/components/Footer";
 
 export default function NotFound() {
   const SUGGESTIONS = [
-    { label: "Windows telepítés", href: "/docs#telepites" },
-    { label: "Android APK", href: "/docs#telepites" },
+    { label: "Bővítmény telepítése", href: "/docs#telepites" },
+    { label: "Terminálos változat", href: "/docs#telepites" },
     { label: "Kliensek története", href: "/tortenet" },
     { label: "Gyakori kérdések (GYIK)", href: "/docs#gyik" },
     { label: "Adatvédelem", href: "/adatvedelem" },
@@ -93,7 +93,7 @@ export default function NotFound() {
               <span>Telepítési Útmutató</span>
             </div>
             <p className="text-xs text-muted leading-relaxed">
-              Windows asztali app, Android APK, iOS Sideloading, Linux csomagok és böngészőbővítmény.
+              Böngészőbővítmény, valamint a terminálos változat Windowsra, macOS-re, Linuxra és Androidra (Termux).
             </p>
           </Link>
 

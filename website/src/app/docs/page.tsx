@@ -41,13 +41,29 @@ import { Footer } from "@/components/Footer";
 import { ClientHistory } from "@/components/ClientHistory";
 import { detectClientOS } from "@/lib/detectOS";
 import { useRelease } from "@/lib/useRelease";
-import { shownVersion } from "@/lib/ReleaseContext";
 import { useDocsUI } from "@/lib/DocsUIContext";
 import { DocsNewSections, DocsRightToc } from "@/components/docs/DocsNewSections";
 
+/** Says that the Flutter desktop and mobile app is no longer maintained or released, and where its source is. */
+function UnmaintainedAppNotice() {
+  return (
+    <div className="bg-primary/10 border border-primary/30 rounded-2xl p-4 flex gap-3">
+      <Info size={18} className="text-primary shrink-0 mt-0.5" />
+      <p className="text-xs text-muted leading-relaxed">
+        <strong className="text-fg">A telefonos és a számítógépes (grafikus) alkalmazás már nem karbantartott.</strong> Nem kap frissítést,
+        és a kiadások között sincs telepítője. A forráskódja a tároló{" "}
+        <a href="https://github.com/CsPS0/pala/tree/main/app" target="_blank" rel="noopener noreferrer" className="text-primary font-bold hover:underline">
+          app/ mappájában
+        </a>{" "}
+        maradt, ha valaki saját maga szeretné lefordítani.
+      </p>
+    </div>
+  );
+}
+
 export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }) {
   const [activePage, setActivePage] = useState(initialPage);
-  const [installTab, setInstallTab] = useState("windows");
+  const [installTab, setInstallTab] = useState("extension");
   const [detectedOS, setDetectedOS] = useState<string>("unknown");
   const release = useRelease();
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -89,7 +105,9 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
     const os = detectClientOS();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDetectedOS(os);
-    if (os !== "unknown") {
+    // Desktop visitors start on the extension tab (the recommended client); phones open their own tab,
+    // since the extension guide does not apply there.
+    if (os === "android" || os === "ios") {
       setInstallTab(os);
     }
     // Reads ?page= / #hash, on load and when Back/Forward returns to an earlier docs page.
@@ -241,9 +259,9 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
     {
       category: "Változatok",
       items: [
+        { id: "extension", label: "Böngészőbővítmény", icon: Puzzle, kicker: "VÁLTOZATOK / BÖNGÉSZŐBŐVÍTMÉNY" },
         { id: "desktop", label: "Számítógépes alkalmazás", icon: Monitor, kicker: "VÁLTOZATOK / SZÁMÍTÓGÉPES ALKALMAZÁS" },
         { id: "mobile", label: "Telefonos alkalmazás", icon: Smartphone, kicker: "VÁLTOZATOK / TELEFONOS ALKALMAZÁS" },
-        { id: "extension", label: "Böngészőbővítmény", icon: Puzzle, kicker: "VÁLTOZATOK / BÖNGÉSZŐBŐVÍTMÉNY" },
         { id: "tortenet", label: "A Kréta-kliensek története", icon: History, kicker: "KÖZÖSSÉG / A KRÉTA-KLIENSEK TÖRTÉNETE" },
       ],
     },
@@ -264,18 +282,20 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
     },
   ];
 
+  // The extension is the main client, so its tab always comes first; the detected OS follows it.
   const baseTabs = [
+    { id: "extension", label: "Böngésző", icon: Puzzle },
     { id: "windows", label: "Windows", icon: WindowsIcon },
-    { id: "android", label: "Android", icon: AndroidIcon },
-    { id: "ios", label: "iOS", icon: AppleIcon },
     { id: "linux", label: "Linux", icon: LinuxIcon },
     { id: "macos", label: "macOS", icon: AppleIcon },
-    { id: "extension", label: "Böngésző", icon: Puzzle },
+    { id: "android", label: "Android", icon: AndroidIcon },
+    { id: "ios", label: "iOS", icon: AppleIcon },
   ];
 
   const installTabs = [
-    ...baseTabs.filter((t) => t.id === detectedOS),
-    ...baseTabs.filter((t) => t.id !== detectedOS),
+    ...baseTabs.filter((t) => t.id === "extension"),
+    ...baseTabs.filter((t) => t.id !== "extension" && t.id === detectedOS),
+    ...baseTabs.filter((t) => t.id !== "extension" && t.id !== detectedOS),
   ];
 
   return (
@@ -378,16 +398,18 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
                   Telepítés és Beállítás
                 </h1>
                 <p className="text-xs sm:text-sm text-muted leading-relaxed max-w-2xl">
-                  A Pala elérhető asztali rendszerekre (Windows, Linux, macOS), mobilra (Android, és kísérletként iPhone) és böngészőbővítményként.
+                  A Pala ajánlott formája a böngészőbővítmény (Chrome, Edge, Brave). Emellett parancssori (terminálos) programként is elérhető
+                  Windowsra, Linuxra és macOS-re, Androidon pedig Termuxban fut.
                   Válassz platformot a lépésről lépésre követhető telepítési és eltávolítási útmutatóhoz.
                 </p>
               </div>
+
+              <UnmaintainedAppNotice />
 
               {/* Internal Horizontal Tab Navbar with OS priority */}
               <div role="tablist" aria-label="Platform" className="w-full border-b border-border flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar pb-px min-w-0">
                 {installTabs.map((tab) => {
                   const isActive = installTab === tab.id;
-                  const isDetected = tab.id === detectedOS;
                   const TabIcon = tab.icon;
                   return (
                     <button
@@ -404,14 +426,14 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
                     >
                       <TabIcon size={14} className={isActive ? "text-primary" : "text-muted"} />
                       <span>{tab.label}</span>
-                      {isDetected && tab.id !== "ios" && (
+                      {tab.id === "extension" && (
                         <span className="text-[9px] bg-primary/20 text-primary border border-primary/30 px-1.5 py-0.2 rounded font-mono font-black">
                           Ajánlott
                         </span>
                       )}
                       {tab.id === "ios" && (
                         <span className="text-[9px] bg-sidebar text-muted border border-border px-1.5 py-0.2 rounded font-mono font-black">
-                          Kísérleti
+                          Nem elérhető
                         </span>
                       )}
                     </button>
@@ -419,14 +441,14 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
                 })}
               </div>
 
-              {/* ================= TAB 1: WINDOWS (.exe & PowerShell & Scoop) ================= */}
+              {/* ================= TAB 1: WINDOWS (PowerShell & Scoop & ZIP) ================= */}
               {installTab === "windows" && (
                 <div className="space-y-8">
                   <p className="text-xs text-muted">
-                    Telepítés Windows 10 és Windows 11 rendszerekre grafikus telepítővel, PowerShell parancssorból vagy Scoop csomagkezelővel.
+                    A parancssori (TUI) változat telepítése Windows 10 és Windows 11 rendszerekre PowerShell parancssorból, Scoop csomagkezelővel vagy ZIP-fájlból.
                   </p>
 
-                  {/* Step 1: Download / PowerShell / Scoop */}
+                  {/* Step 1: PowerShell / Scoop / ZIP */}
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                     <div className="lg:col-span-5 space-y-1.5">
                       <div className="flex items-center gap-2">
@@ -434,31 +456,16 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
                         <h3 className="text-sm font-bold text-fg">Telepítési módszer kiválasztása</h3>
                       </div>
                       <p className="text-xs text-muted leading-relaxed">
-                        <strong>„A” opció (Grafikus):</strong> Töltsd le az öntelepítő <code className="text-primary font-mono">Pala-Setup.exe</code> fájlt.<br />
-                        <strong>„B” opció (PowerShell):</strong> Futtasd a hivatalos telepítőt terminálban.<br />
-                        <strong>„C” opció (Scoop):</strong> Telepítsd Scoop csomagkezelővel.
+                        <strong>„A” opció (PowerShell):</strong> Futtasd a hivatalos telepítőt terminálban.<br />
+                        <strong>„B” opció (Scoop):</strong> Telepítsd Scoop csomagkezelővel.<br />
+                        <strong>„C” opció (ZIP):</strong> Töltsd le a <code className="text-primary font-mono">pala-windows-x64.zip</code> fájlt, és csomagold ki belőle a <code className="text-primary font-mono">pala.exe</code> programot.
                       </p>
                     </div>
                     <div className="lg:col-span-7 space-y-3">
-                      {/* Option A Card */}
-                      <div className="bg-card border border-border rounded-2xl p-4 flex items-center justify-between">
-                        <div>
-                          <div className="text-xs font-bold text-fg">„A” Opció: Pala-Setup.exe (Grafikus)</div>
-                          <div className="text-[11px] text-subtle">Inno Setup • Komponensválasztó (GUI + TUI + PATH)</div>
-                        </div>
-                        <a
-                          href={release.assets.windowsExe}
-                          className="inline-flex items-center gap-1.5 bg-primary-fill hover:bg-primary-fill-hover text-on-primary font-extrabold text-xs px-4 py-2 rounded-xl transition-all"
-                        >
-                          <Download size={13} />
-                          <span>Letöltés</span>
-                        </a>
-                      </div>
-
-                      {/* Option B Card (PowerShell) */}
+                      {/* Option A Card (PowerShell) */}
                       <div className="bg-sidebar border border-border rounded-2xl overflow-hidden">
                         <div className="px-3.5 py-2 bg-bg border-b border-border text-[11px] font-mono text-muted flex items-center justify-between">
-                          <span>„B” Opció: PowerShell 1-soros Telepítő</span>
+                          <span>„A” Opció: PowerShell 1-soros Telepítő</span>
                           <button
                             aria-label="Másolás a vágólapra"
                             onClick={() => handleCopy("irm https://raw.githubusercontent.com/CsPS0/pala/main/install.ps1 | iex", "win-ps1")}
@@ -472,10 +479,10 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
                         </div>
                       </div>
 
-                      {/* Option C Card (Scoop) */}
+                      {/* Option B Card (Scoop) */}
                       <div className="bg-sidebar border border-border rounded-2xl overflow-hidden">
                         <div className="px-3.5 py-2 bg-bg border-b border-border text-[11px] font-mono text-muted flex items-center justify-between">
-                          <span>„C” Opció: Scoop Csomagkezelő</span>
+                          <span>„B” Opció: Scoop Csomagkezelő</span>
                           <button
                             aria-label="Másolás a vágólapra"
                             onClick={() => handleCopy("scoop bucket add pala https://github.com/CsPS0/pala; scoop install pala", "win-scoop")}
@@ -489,28 +496,48 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
                           <div>scoop install pala</div>
                         </div>
                       </div>
+
+                      {/* Option C Card (ZIP) */}
+                      <div className="bg-card border border-border rounded-2xl p-4 flex items-center justify-between">
+                        <div>
+                          <div className="text-xs font-bold text-fg">„C” Opció: pala-windows-x64.zip</div>
+                          <div className="text-[11px] text-subtle">Önálló pala.exe, telepítés nélkül</div>
+                        </div>
+                        <a
+                          href={release.assets.windowsZip}
+                          className="inline-flex items-center gap-1.5 bg-primary-fill hover:bg-primary-fill-hover text-on-primary font-extrabold text-xs px-4 py-2 rounded-xl transition-all"
+                        >
+                          <Download size={13} />
+                          <span>Letöltés</span>
+                        </a>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Step 2: Install & SmartScreen */}
+                  {/* Step 2: Run */}
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                     <div className="lg:col-span-5 space-y-1.5">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-xs font-black text-primary">[ 02 ]</span>
-                        <h3 className="text-sm font-bold text-fg">Telepítés & SmartScreen engedélyezés</h3>
+                        <h3 className="text-sm font-bold text-fg">Indítás & Használat</h3>
                       </div>
-                      <p className="text-xs text-muted leading-relaxed">
-                        Futtasd a letöltött exe fájlt vagy szkriptet. Ha a Windows SmartScreen figyelmeztetést ad, kattints a <strong>„További információ”</strong>, majd a <strong>„Futtatás mindenképpen”</strong> gombra.
+                      <p className="text-xs text-muted">
+                        Telepítés után nyiss egy új PowerShell vagy Windows Terminal ablakot, és indítsd el a programot. A ZIP-ből kicsomagolt programot a mappájában a <code className="text-primary font-mono">.\pala.exe</code> paranccsal indíthatod, a <code className="text-primary font-mono">.\pala.exe --add-path</code> pedig a PATH-hoz adja.
                       </p>
                     </div>
                     <div className="lg:col-span-7 bg-sidebar border border-border rounded-2xl overflow-hidden">
                       <div className="px-3.5 py-2 bg-bg border-b border-border text-[11px] font-mono text-muted flex items-center justify-between">
-                        <span>Windows Defender SmartScreen</span>
-                        <AlertTriangle size={13} className="text-primary" />
+                        <span>Terminál (PowerShell)</span>
+                        <button
+                          aria-label="Másolás a vágólapra"
+                          onClick={() => handleCopy("pala", "win-run")}
+                          className="hover:text-fg transition-colors"
+                        >
+                          {copiedKey === "win-run" ? <Check size={13} className="text-primary" /> : <Copy size={13} />}
+                        </button>
                       </div>
-                      <div className="p-3.5 text-xs text-muted space-y-1 font-sans">
-                        <div className="text-fg font-semibold">1. Kattints: „További információ” (More info)</div>
-                        <div className="text-primary font-semibold">2. Kattints: „Futtatás mindenképpen” (Run anyway)</div>
+                      <div className="p-3.5 font-mono text-xs text-primary overflow-x-auto">
+                        pala <span className="text-subtle"># Kréta TUI felület indítása</span>
                       </div>
                     </div>
                   </div>
@@ -535,13 +562,9 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
                         <span className="text-fg font-semibold">Processzor Architektúra:</span>
                         <span>64 bites (x64); ARM64-es gépeken emulációval fut</span>
                       </div>
-                      <div className="flex items-center justify-between border-b border-border pb-2">
+                      <div className="flex items-center justify-between">
                         <span className="text-fg font-semibold">Terminál Környezet (TUI):</span>
                         <span>Windows Terminal vagy PowerShell 5.1+ (automatikus UTF-8 kódolás)</span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-fg font-semibold">Lemezterület:</span>
-                        <span>~180 MB szabad hely a Desktop és TUI csomaghoz</span>
                       </div>
                     </div>
                   </div>
@@ -559,16 +582,19 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
                     </div>
                     <div className="lg:col-span-7 bg-sidebar border border-border rounded-2xl p-4 space-y-2.5 text-xs text-muted">
                       <div className="p-3 bg-card rounded-xl border border-border">
-                        <strong className="text-fg block mb-1">Telepítő .exe felülírás (Ajánlott):</strong>
-                        Egyszerűen töltsd le és futtasd az új <code className="text-primary font-mono">Pala-Setup.exe</code> fájlt. A telepítő felülírja a korábbi programfájlokat, miközben a bejelentkezési adataid (<code className="text-primary font-mono">%USERPROFILE%\.config\pala</code>) és a gyorsítótár (<code className="text-primary font-mono">%LOCALAPPDATA%\pala\cache</code>) megmaradnak.
+                        <strong className="text-fg block mb-1">PowerShell 1-soros frissítő:</strong>
+                        <div className="font-mono text-primary">irm https://raw.githubusercontent.com/CsPS0/pala/main/install.ps1 | iex</div>
                       </div>
                       <div className="p-3 bg-card rounded-xl border border-border">
                         <strong className="text-fg block mb-1">Scoop csomagkezelő frissítés:</strong>
                         <div className="font-mono text-primary">scoop update pala</div>
                       </div>
                       <div className="p-3 bg-card rounded-xl border border-border">
-                        <strong className="text-fg block mb-1">PowerShell 1-soros frissítő:</strong>
-                        <div className="font-mono text-primary">irm https://raw.githubusercontent.com/CsPS0/pala/main/install.ps1 | iex</div>
+                        <strong className="text-fg block mb-1">ZIP-fájl:</strong>
+                        Töltsd le az új <code className="text-primary font-mono">pala-windows-x64.zip</code> fájlt, és írd felül vele a korábbi <code className="text-primary font-mono">pala.exe</code> programot.
+                      </div>
+                      <div className="text-primary text-[11px]">
+                        A bejelentkezési adataid (<code className="font-mono">%USERPROFILE%\.config\pala</code>) és a gyorsítótár (<code className="font-mono">%LOCALAPPDATA%\pala\cache</code>) frissítéskor megmaradnak.
                       </div>
                     </div>
                   </div>
@@ -603,7 +629,7 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
                         <div className="font-mono text-primary">pala --remove-path <span className="text-subtle"># Eltávolítás</span></div>
                       </div>
                       <div className="p-3 space-y-1">
-                        <strong className="text-fg block">Grafikus eltávolítás (.exe):</strong>
+                        <strong className="text-fg block">Korábbi Pala-Setup.exe telepítés eltávolítása:</strong>
                         <span className="text-muted">Gépház &gt; Alkalmazások &gt; Telepített alkalmazások &gt; Pala &gt; Eltávolítás</span>
                       </div>
                       <div className="p-3 space-y-1">
@@ -615,212 +641,22 @@ export function DocsView({ initialPage = "kezdoknek" }: { initialPage?: string }
                 </div>
               )}
 
-              {/* ================= TAB 2: ANDROID (APK & Emulátor) ================= */}
+              {/* ================= TAB 2: ANDROID (TUI in Termux) ================= */}
               {installTab === "android" && (
                 <div className="space-y-8">
                   <p className="text-xs text-muted">
-                    Közvetlen APK telepítés Android okostelefonokra, régebbi készülékekre, táblagépekre és PC emulátorokra (Google Play mentes, közvetlen frissítések).
+                    Androidon a Pala parancssori (TUI) változata a Termux terminál-emulátorban fut, root nélkül. Telefonos alkalmazás (APK) már nincs: a korábbi Android-app nem karbantartott.
                   </p>
 
-                  {/* Architecture Grid (4 options) */}
-                  <div className="bg-card border border-border p-5 rounded-2xl space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-bold text-fg flex items-center gap-2">
-                        <Cpu size={16} className="text-primary" />
-                        <span>Melyik APK-t válaszd? (Architektúra útmutató)</span>
-                      </h3>
-                      <span className="text-[11px] text-muted">4 elérhető csomag</span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {/* Option 1: Universal */}
-                      <div className="p-4 rounded-xl bg-sidebar border border-primary/50 space-y-2 relative overflow-hidden">
-                        <div className="flex items-center justify-between">
-                          <strong className="text-xs text-primary font-bold">1. Universal (Minden eszközre)</strong>
-                          <span className="text-[10px] bg-primary/15 text-primary px-2 py-0.5 rounded font-bold">100% Biztos</span>
-                        </div>
-                        <code className="text-xs text-primary font-mono block">pala-universal.apk</code>
-                        <p className="text-[11px] text-muted leading-relaxed">
-                          <strong>Ha bizonytalan vagy:</strong> minden processzort és emulátort magában foglal, így kivétel nélkül <em>minden Android eszközön azonnal elindul!</em>
-                        </p>
-                      </div>
-
-                      {/* Option 2: ARM64 */}
-                      <div className="p-4 rounded-xl bg-sidebar border border-primary/40 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <strong className="text-xs text-primary font-bold">2. ARM64-v8a (Modern telefonok)</strong>
-                          <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded font-bold">Leggyorsabb</span>
-                        </div>
-                        <code className="text-xs text-primary font-mono block">pala-arm64-v8a.apk</code>
-                        <p className="text-[11px] text-muted leading-relaxed">
-                          Minden 2016 után gyártott 64-bites telefonhoz és táblagéphez (Samsung Galaxy, Xiaomi, Pixel, Redmi, Honor, OnePlus).
-                        </p>
-                      </div>
-
-                      {/* Option 3: ARMv7 / 32-bit (Older phones) */}
-                      <div className="p-4 rounded-xl bg-sidebar border border-border space-y-2">
-                        <div className="flex items-center justify-between">
-                          <strong className="text-xs text-fg font-bold">3. ARMv7 / armeabi (Régebbi telefonok)</strong>
-                          <span className="text-[10px] bg-card-hover text-muted px-2 py-0.5 rounded font-bold">32-bit</span>
-                        </div>
-                        <code className="text-xs text-primary font-mono block">pala-armeabi-v7a.apk</code>
-                        <p className="text-[11px] text-muted leading-relaxed">
-                          Régebbi (2015 előtti) okostelefonokhoz, régebbi táblagépekhez vagy 32-bites belépőszintű készülékekhez.
-                        </p>
-                      </div>
-
-                      {/* Option 4: x86_64 (Emulators & PC) */}
-                      <div className="p-4 rounded-xl bg-sidebar border border-border space-y-2">
-                        <div className="flex items-center justify-between">
-                          <strong className="text-xs text-primary font-bold">4. x86_64 (PC Emulátorok)</strong>
-                          <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded font-bold">Emulátor</span>
-                        </div>
-                        <code className="text-xs text-primary font-mono block">pala-x86_64.apk</code>
-                        <p className="text-[11px] text-muted leading-relaxed">
-                          PC-n futó Android emulátorokhoz (BlueStacks 5, NoxPlayer, LDPlayer, WSA Windows Subsystem for Android, Android Studio).
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* How to check if user has no idea */}
-                    <div className="p-4 rounded-xl bg-bg border border-border space-y-2 text-xs">
-                      <strong className="text-fg block">Hogyan válassz, ha fogalmad sincs a telefonod típusáról?</strong>
-                      <ol className="list-decimal pl-4 space-y-1 text-muted">
-                        <li><span className="text-primary font-bold">Aranyszabály:</span> Töltsd le az <strong>Universal</strong> (<code className="text-primary font-mono">pala-universal.apk</code>) csomagot. Ez minden telefonon működik.</li>
-                        <li><strong>Kisebb méret:</strong> Ha a telefonodat az elmúlt 7–8 évben vásároltad, válaszd az <strong>ARM64</strong> verziót a legkisebb méretért és legnagyobb sebességért.</li>
-                        <li><strong>Ellenőrzés appal:</strong> Töltsd le a Play Áruházból a díjmentes <em>CPU-Z</em> vagy <em>AIDA64</em> alkalmazást, és a &quot;System / Processzor&quot; menüben nézd meg az <em>Instruction Set</em> sort.</li>
-                      </ol>
-                    </div>
-                  </div>
-
-                  {/* Step 1: Download */}
+                  {/* Step 1: Termux install */}
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                     <div className="lg:col-span-5 space-y-1.5">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-xs font-black text-primary">[ 01 ]</span>
-                        <h3 className="text-sm font-bold text-fg">APK Letöltése</h3>
-                      </div>
-                      <p className="text-xs text-muted">
-                        Töltsd le a telefonod böngészőjében az APK fájlt a GitHub Kiadásokból.
-                      </p>
-                    </div>
-                    <div className="lg:col-span-7 bg-card border border-border rounded-2xl p-4 flex items-center justify-between">
-                      <div>
-                        <div className="text-xs font-bold text-fg">Pala Mobile APK-k</div>
-                        <div className="text-[11px] text-subtle">{shownVersion(release) ? `${shownVersion(release)} • ` : ""}Android 7.0+ támogatás</div>
-                      </div>
-                      <a
-                        href={release.assets.androidUniversal}
-                        className="inline-flex items-center gap-1.5 bg-primary-fill hover:bg-primary-fill text-on-primary font-extrabold text-xs px-4 py-2 rounded-xl transition-all"
-                      >
-                        <Download size={13} />
-                        <span>Közvetlen Letöltés</span>
-                      </a>
-                    </div>
-                  </div>
-
-                  {/* Step 2: Install */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                    <div className="lg:col-span-5 space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-black text-primary">[ 02 ]</span>
-                        <h3 className="text-sm font-bold text-fg">Külső források engedélyezése</h3>
-                      </div>
-                      <p className="text-xs text-muted">
-                        Nyisd meg a letöltött fájlt és engedélyezd a külső APK telepítését a böngészőnek / fájlkezelőnek.
-                      </p>
-                    </div>
-                    <div className="lg:col-span-7 bg-sidebar border border-border rounded-2xl p-4 space-y-1.5 text-xs text-muted">
-                      <div className="text-fg font-semibold">1. Kattints: „Beállítások” a felugró értesítésben</div>
-                      <div className="text-primary font-semibold">2. Kapcsold be: „Engedélyezés ebből a forrásból”</div>
-                      <div className="text-primary font-semibold">3. Kattints a „Telepítés” gombra</div>
-                    </div>
-                  </div>
-
-                  {/* Step 3: Android Compatibility */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                    <div className="lg:col-span-5 space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-black text-primary">[ 03 ]</span>
-                        <h3 className="text-sm font-bold text-fg">Kompatibilitás & Rendszerkövetelmények</h3>
+                        <h3 className="text-sm font-bold text-fg">Telepítés Termuxban (TUI, root nélkül)</h3>
                       </div>
                       <p className="text-xs text-muted leading-relaxed">
-                        Támogatott Android verziók, processzorok és Google Szolgáltatások nélküli futtatás.
-                      </p>
-                    </div>
-                    <div className="lg:col-span-7 bg-card border border-border rounded-2xl p-4 space-y-3 text-xs text-muted">
-                      <div className="flex items-center justify-between border-b border-border pb-2">
-                        <span className="text-fg font-semibold">Minimális Android Verzió:</span>
-                        <span className="text-primary font-mono">Android 7.0 (Nougat, API 24) vagy újabb</span>
-                      </div>
-                      <div className="flex items-center justify-between border-b border-border pb-2">
-                        <span className="text-fg font-semibold">Támogatott Eszközök:</span>
-                        <span>Samsung, Xiaomi, Redmi, Google Pixel, Honor, OnePlus, Huawei, táblagépek</span>
-                      </div>
-                      <div className="flex items-center justify-between border-b border-border pb-2">
-                        <span className="text-fg font-semibold">Google Play Szolgáltatások:</span>
-                        <span className="text-primary">Nem szükséges (microG és deGoogled rendszereken is fut)</span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-fg font-semibold">Emulátor Támogatás:</span>
-                        <span>BlueStacks 5, LDPlayer, NoxPlayer, Windows Subsystem for Android (WSA)</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Step 4: Android Update Guide */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                    <div className="lg:col-span-5 space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-black text-primary">[ 04 ]</span>
-                        <h3 className="text-sm font-bold text-primary">Frissítés új verzióra</h3>
-                      </div>
-                      <p className="text-xs text-muted leading-relaxed">
-                        Hogyan frissíthetsz újabb APK-ra a mentett órarend és bejelentkezés megtartásával.
-                      </p>
-                    </div>
-                    <div className="lg:col-span-7 bg-sidebar border border-border rounded-2xl p-4 space-y-2.5 text-xs text-muted">
-                      <div className="p-3 bg-card rounded-xl border border-border">
-                        <strong className="text-fg block mb-1">Közvetlen APK Frissítés:</strong>
-                        Töltsd le az újabb verziójú APK-t, nyisd meg a telefonodon, és a felugró ablakban koppints a <strong>„Frissítés” (Update)</strong> gombra.
-                      </div>
-                      <div className="p-3 bg-card rounded-xl border border-border text-primary">
-                        <strong>Nem szükséges a korábbi verzió törlése:</strong> az Android automatikusan frissíti az alkalmazást, a bejelentkezési munkameneted és a mentett offline adatok változatlanok maradnak.
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Step 5: Integrated Android Uninstallation */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start border-t border-border pt-6">
-                    <div className="lg:col-span-5 space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-black text-primary">[ 05 ]</span>
-                        <h3 className="text-sm font-bold text-primary flex items-center gap-1.5">
-                          <Trash2 size={14} />
-                          <span>Eltávolítás & Tárhely Törlése</span>
-                        </h3>
-                      </div>
-                      <p className="text-xs text-muted leading-relaxed">
-                        Az alkalmazás és a helyben tárolt (titkosított) adatai törlése a telefonról.
-                      </p>
-                    </div>
-                    <div className="lg:col-span-7 bg-sidebar border border-border rounded-2xl p-4 space-y-2 text-xs text-muted">
-                      <div className="text-fg font-semibold">1. Hosszan nyomj a kezdőképernyőn a Pala ikonra</div>
-                      <div className="text-muted">2. Válaszd az <strong>Alkalmazásinfó (i)</strong> lehetőséget</div>
-                      <div className="text-primary">3. <strong>Tárhely és gyorsítótár</strong> &gt; Kattints a <strong>„Tárhely törlése”</strong> gombra</div>
-                      <div className="text-primary font-semibold">4. Nyomj az <strong>Eltávolítás (Uninstall)</strong> gombra</div>
-                    </div>
-                  </div>
-
-                  {/* Step 6: Termux alternative */}
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start border-t border-border pt-6">
-                    <div className="lg:col-span-5 space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-black text-primary">[ 06 ]</span>
-                        <h3 className="text-sm font-bold text-fg">Alternatíva: Termux (TUI, root nélkül)</h3>
-                      </div>
-                      <p className="text-xs text-muted leading-relaxed">
-                        Aki a terminálos (TUI) verziót szeretné APK helyett, a <a href="https://termux.dev/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Termux</a> terminál-emulátorban is futtathatja a Palát — nincs szükség APK-ra vagy root jogosultságra. Dedikált <code className="text-primary font-mono">pkg install pala</code> csomag még nincs, de a Dart elérhető Termux csomagként.
+                        Telepítsd a <a href="https://termux.dev/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Termux</a> terminál-emulátort, majd futtasd benne a parancsokat. Dedikált <code className="text-primary font-mono">pkg install pala</code> csomag még nincs, de a Dart elérhető Termux csomagként.
                       </p>
                     </div>
                     <div className="lg:col-span-7 bg-sidebar border border-border rounded-2xl p-4 space-y-1.5 text-xs">
@@ -831,184 +667,56 @@ dart pub get
 dart run bin/pala.dart`}</pre>
                     </div>
                   </div>
+
+                  {/* Step 2: Termux update */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                    <div className="lg:col-span-5 space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-black text-primary">[ 02 ]</span>
+                        <h3 className="text-sm font-bold text-primary">Frissítés új verzióra</h3>
+                      </div>
+                      <p className="text-xs text-muted leading-relaxed">
+                        A letöltött mappában húzd le a legújabb forráskódot, majd indítsd el ugyanúgy. A bejelentkezésed és a mentett adataid megmaradnak.
+                      </p>
+                    </div>
+                    <div className="lg:col-span-7 bg-sidebar border border-border rounded-2xl p-4 space-y-1.5 text-xs">
+                      <pre className="text-muted font-mono text-[11px] leading-relaxed whitespace-pre-wrap">{`cd pala
+git pull
+dart pub get
+dart run bin/pala.dart`}</pre>
+                    </div>
+                  </div>
                 </div>
               )}
 
-              {/* ================= TAB 3: IOS (iPhone & iPad) — sideloaded with the user's own free Apple ID ================= */}
+              {/* ================= TAB 3: IOS: no iPhone version any more; the id keeps /docs#inst-ios links working ================= */}
               {installTab === "ios" && (
                 <div id="inst-ios" className="space-y-6">
                   <div className="bg-card border border-border p-6 rounded-2xl space-y-3">
                     <div className="flex items-start gap-3">
                       <Smartphone size={20} className="text-primary shrink-0 mt-0.5" />
                       <div>
-                        <h3 className="text-sm font-bold text-fg leading-snug">Telepítés iPhone-ra és iPadre</h3>
-                        <span className="text-[11px] text-primary font-semibold">Kísérleti • Ingyenes • Elsőre kb. 20–30 perc</span>
+                        <h3 className="text-sm font-bold text-fg leading-snug">iPhone-ra és iPadre nincs Pala</h3>
+                        <span className="text-[11px] text-primary font-semibold">A telefonos alkalmazás már nem karbantartott</span>
                       </div>
                     </div>
                     <div className="text-xs text-muted space-y-2 leading-relaxed sm:pl-8">
                       <p>
-                        A Pala nincs fent az App Store-ban, mert ahhoz évente fizetni kellene az Apple-nek. Helyette egy ingyenes programmal, a saját Apple ID-ddel teheted fel a telefonodra. Elsőre kell hozzá egy számítógép, utána már csak pár koppintás.
+                        A korábbi, kísérleti iPhone-os változat a telefonos alkalmazással együtt már nem kap frissítést, és letölthető fájl sincs hozzá.
                       </p>
                       <p>
-                        <strong className="text-fg">Kísérleti változat:</strong> iPhone-on a Pala akkor frissíti az adataidat, amikor megnyitod, a háttérben nem küld értesítést. Ha valami nem működik, kérlek,{" "}
-                        <a href="https://github.com/CsPS0/pala/issues" target="_blank" rel="noopener noreferrer" className="text-primary font-bold hover:underline">
-                          jelezd nekünk
-                        </a>
-                        .
+                        Számítógépen a böngészőbővítményt ajánljuk: Chrome, Edge vagy Brave alatt pár perc alatt betöltheted.
                       </p>
-                    </div>
-                  </div>
-
-                  <div className="bg-card border border-border p-5 rounded-2xl space-y-3">
-                    <h3 className="text-sm font-bold text-fg">Mi kell hozzá?</h3>
-                    <ul className="text-xs text-muted space-y-1.5 list-disc pl-5 leading-relaxed">
-                      <li>az iPhone-od és a töltőkábele,</li>
-                      <li>egy Windowsos vagy Maces számítógép,</li>
-                      <li>az Apple ID-d (amivel az App Store-ba is belépsz) és a jelszava,</li>
-                      <li>hogy a gép és a telefon ugyanazon a wifin legyen.</li>
-                    </ul>
-                    <div className="p-3 bg-sidebar rounded-xl border border-border text-xs text-muted leading-relaxed">
-                      <strong className="text-fg">Fontos tudni:</strong> ingyenes Apple ID-vel az Apple 7 napig engedi futni az így telepített appokat, és egyszerre legfeljebb 3 ilyen app lehet a telefonon. A 7 nap után elég egy gyors frissítés (5. lépés), az adataid közben nem vesznek el.
-                    </div>
-                  </div>
-
-                  <ol className="space-y-4">
-                    <li className="bg-card border border-border p-5 rounded-2xl space-y-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-black text-primary">[ 01 ]</span>
-                        <h3 className="text-sm font-bold text-fg">Töltsd le a Palát a telefonra</h3>
-                      </div>
-                      <p className="text-xs text-muted leading-relaxed">
-                        Nyisd meg ezt az oldalt az iPhone-on, Safariban, és koppints a gombra. A <code className="font-mono text-fg">Pala.ipa</code> fájl a Fájlok app Letöltések mappájába kerül. Egyelőre hagyd ott.
-                      </p>
-                      <a
-                        href={release.assets.iosIpa}
-                        className="inline-flex items-center gap-2 bg-card hover:bg-card-hover text-fg border border-border font-bold text-sm px-4 py-2.5 rounded-xl transition-colors"
+                      <button
+                        type="button"
+                        onClick={() => setInstallTab("extension")}
+                        className="inline-flex items-center gap-2 bg-card hover:bg-card-hover text-fg border border-border font-bold text-sm px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
                       >
-                        <Download size={15} />
-                        <span>Pala.ipa letöltése</span>
-                      </a>
-                    </li>
-
-                    <li className="bg-card border border-border p-5 rounded-2xl space-y-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-black text-primary">[ 02 ]</span>
-                        <h3 className="text-sm font-bold text-fg">Tedd fel az AltServert a számítógépre (csak egyszer)</h3>
-                      </div>
-                      <p className="text-xs text-muted leading-relaxed">
-                        Az AltServer egy ingyenes program, amely a saját Apple ID-ddel „aláírja” a Palát, hogy az iPhone elfogadja. Letölteni az{" "}
-                        <a href="https://altstore.io" target="_blank" rel="noopener noreferrer" className="text-primary font-bold hover:underline">
-                          altstore.io
-                        </a>{" "}
-                        oldalon tudod, ott angol nyelvű útmutató is van.
-                      </p>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-muted leading-relaxed">
-                        <div className="p-3.5 bg-sidebar rounded-xl border border-border">
-                          <strong className="text-fg block mb-1">Windowson</strong>
-                          Előbb telepítsd az iTunes-t és az iCloudot az Apple weboldaláról. A Microsoft Store-os változatukkal nem működik, ha azok vannak fent, előbb töröld őket. Utána telepítsd az AltServert, és indítsd el rendszergazdaként. Az ikonja a tálca jobb sarkában jelenik meg (lehet, hogy a ^ nyíl alatt).
-                        </div>
-                        <div className="p-3.5 bg-sidebar rounded-xl border border-border">
-                          <strong className="text-fg block mb-1">Macen</strong>
-                          Húzd az AltServert az Alkalmazások mappába, és indítsd el. Az ikonja fent a menüsorban jelenik meg.
-                        </div>
-                      </div>
-                    </li>
-
-                    <li className="bg-card border border-border p-5 rounded-2xl space-y-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-black text-primary">[ 03 ]</span>
-                        <h3 className="text-sm font-bold text-fg">Tedd fel az AltStore-t a telefonra (csak egyszer)</h3>
-                      </div>
-                      <ol className="text-xs text-muted space-y-1.5 list-decimal pl-5 leading-relaxed">
-                        <li>Dugd be a telefont kábellel, oldd fel, és ha kérdezi, koppints a <strong className="text-fg">Megbízom</strong> gombra.</li>
-                        <li>Kapcsold be, hogy a gép wifin is lássa a telefont: Windowson az iTunes-ban a telefonodnál a <strong className="text-fg">Szinkronizálás Wi-Fi-n keresztül</strong>, Macen a Finderben az <strong className="text-fg">iPhone megjelenítése Wi-Fi-kapcsolat esetén</strong> lehetőséget.</li>
-                        <li>Kattints az AltServer ikonjára, válaszd az <strong className="text-fg">Install AltStore</strong> menüt, majd a telefonodat, és add meg az Apple ID-det. Ezt az AltServer csak az Apple-nek küldi el.</li>
-                        <li>A telefonon: <strong className="text-fg">Beállítások → Általános → VPN és eszközkezelés</strong>, koppints az Apple ID-dre, majd a <strong className="text-fg">Megbízom</strong> gombra.</li>
-                        <li>A telefonon: <strong className="text-fg">Beállítások → Adatvédelem és biztonság → Fejlesztői mód</strong>, kapcsold be. A telefon újraindul, utána még egyszer rákérdez.</li>
-                      </ol>
-                    </li>
-
-                    <li className="bg-card border border-border p-5 rounded-2xl space-y-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-black text-primary">[ 04 ]</span>
-                        <h3 className="text-sm font-bold text-fg">Telepítsd a Palát</h3>
-                      </div>
-                      <p className="text-xs text-muted leading-relaxed">
-                        A gépen fusson az AltServer, és a telefon legyen ugyanazon a wifin. Nyisd meg az AltStore appot, alul válaszd a <strong className="text-fg">My Apps</strong> fület, koppints bal fent a <strong className="text-fg">+</strong> gombra, és a Letöltések mappában válaszd ki a <code className="font-mono text-fg">Pala.ipa</code> fájlt. Pár perc múlva a Pala ott lesz a kezdőképernyőn.
-                      </p>
-                    </li>
-
-                    <li className="bg-card border border-border p-5 rounded-2xl space-y-3">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-black text-primary">[ 05 ]</span>
-                        <h3 className="text-sm font-bold text-fg">Frissítés hetente</h3>
-                      </div>
-                      <p className="text-xs text-muted leading-relaxed">
-                        Az AltStore a My Apps fülön mutatja, hány nap van még hátra. Frissíteni a <strong className="text-fg">Refresh All</strong> gombbal tudsz, amíg a gépen fut az AltServer és egy wifin vagytok. Ha a gép otthon be van kapcsolva, az AltStore ezt magától is elintézi. Ha lejárt, és a Pala nem indul el, semmi baj: frissíts, és újra működik.
-                      </p>
-                      <p className="text-xs text-muted leading-relaxed">
-                        <strong className="text-fg">Új Pala-verzió:</strong> töltsd le újra a <code className="font-mono text-fg">Pala.ipa</code> fájlt, és telepítsd ugyanígy. A régi felülíródik, az adataid megmaradnak.
-                      </p>
-                    </li>
-                  </ol>
-
-                  <div className="bg-card border border-border p-5 rounded-2xl space-y-2">
-                    <h3 className="text-sm font-bold text-fg">Egyszerűbb út: Sideloadly</h3>
-                    <p className="text-xs text-muted leading-relaxed">
-                      A{" "}
-                      <a href="https://sideloadly.io" target="_blank" rel="noopener noreferrer" className="text-primary font-bold hover:underline">
-                        Sideloadly
-                      </a>{" "}
-                      programba csak behúzod a <code className="font-mono text-fg">Pala.ipa</code> fájlt, megadod az Apple ID-det, és kész. Itt a gépre töltsd le a fájlt, ne a telefonra. Windowson ehhez is az Apple weboldaláról letöltött iTunes és iCloud kell, és a 7 napos szabály itt is érvényes.
-                    </p>
+                        <Puzzle size={15} />
+                        <span>A böngészőbővítmény telepítése</span>
+                      </button>
+                    </div>
                   </div>
-
-                  <div className="bg-card border border-border p-5 rounded-2xl space-y-3">
-                    <h3 className="text-sm font-bold text-fg flex items-center gap-2">
-                      <HelpCircle size={16} className="text-primary" />
-                      <span>Gyakori hibák</span>
-                    </h3>
-                    <dl className="text-xs text-muted space-y-3 leading-relaxed">
-                      <div>
-                        <dt className="font-bold text-fg">Az AltServer nem látja a telefont</dt>
-                        <dd>A telefon legyen feloldva és bedugva. Windowson az AltServer rendszergazdaként fusson, és az iTunes-ban legyen bekapcsolva a wifis szinkronizálás.</dd>
-                      </div>
-                      <div>
-                        <dt className="font-bold text-fg">„Could not find AltServer”</dt>
-                        <dd>A gépen nem fut az AltServer, vagy nem ugyanazon a wifin vagytok. Kábellel biztosan működik.</dd>
-                      </div>
-                      <div>
-                        <dt className="font-bold text-fg">„Untrusted Developer”, vagy nem indul az app</dt>
-                        <dd>Beállítások → Általános → VPN és eszközkezelés → Megbízom.</dd>
-                      </div>
-                      <div>
-                        <dt className="font-bold text-fg">„Maximum number of apps”</dt>
-                        <dd>Ingyenes Apple ID-vel egyszerre 3 ilyen app lehet fent, és az AltStore is közéjük számít. Törölj egyet a My Apps fülön.</dd>
-                      </div>
-                      <div>
-                        <dt className="font-bold text-fg">Egy hét után nem indul a Pala</dt>
-                        <dd>Lejárt a 7 nap: AltStore → My Apps → Refresh All.</dd>
-                      </div>
-                    </dl>
-                  </div>
-
-                  <div className="bg-card border border-border p-5 rounded-2xl space-y-2">
-                    <h3 className="text-sm font-bold text-fg flex items-center gap-2">
-                      <ShieldAlert size={16} className="text-primary" />
-                      <span>Mit ne használj?</span>
-                    </h3>
-                    <p className="text-xs text-muted leading-relaxed">
-                      Az interneten vannak „gép nélkül, örökre, ingyen” megoldások: közösen használt tanúsítványok és „anti-revoke” profilok. A Palához ne használd őket. A profiljuk letiltja az iOS-frissítéseket, így biztonsági javításokat sem kapsz, és egy idegen fiókon múlik, mikor áll le minden app. Egy Kréta-belépést tartalmazó appnál ez nem biztonságos.
-                    </p>
-                  </div>
-
-                  <p className="text-xs text-muted leading-relaxed px-1">
-                    Az iPhone-os telepítés ötletét{" "}
-                    <a href="https://pacuka.hu/" target="_blank" rel="noopener noreferrer" className="text-primary font-bold hover:underline">
-                      Pacukától
-                    </a>{" "}
-                    kaptuk. Köszönjük!
-                  </p>
                 </div>
               )}
 
@@ -1016,7 +724,7 @@ dart run bin/pala.dart`}</pre>
               {installTab === "linux" && (
                 <div className="space-y-8">
                   <p className="text-xs text-muted">
-                    Válassz a telepítő script, az Ubuntu/Debian .deb csomag (vagy az AppImage és a .tar.gz), illetve az Arch Linux AUR csomag közül.
+                    A parancssori (TUI) változat telepítése. Válassz a telepítő script, az Ubuntu/Debian .deb csomag (vagy a .tar.gz), illetve az Arch Linux AUR csomag közül.
                   </p>
 
                   {/* Step 1: Choose Method */}
@@ -1028,7 +736,7 @@ dart run bin/pala.dart`}</pre>
                       </div>
                       <p className="text-xs text-muted leading-relaxed">
                         <strong>„A” opció (Univerzális):</strong> Automatikus telepítő script minden disztribúcióhoz.<br />
-                        <strong>„B” opció (Ubuntu / Debian):</strong> .deb csomag a kiadások közül, vagy AppImage és .tar.gz.<br />
+                        <strong>„B” opció (Ubuntu / Debian):</strong> .deb csomag a kiadások közül, vagy .tar.gz.<br />
                         <strong>„C” opció (Arch Linux / Manjaro):</strong> AUR csomagkezelő (yay / paru).
                       </p>
                     </div>
@@ -1068,7 +776,6 @@ dart run bin/pala.dart`}</pre>
                         </div>
                         <div className="px-3.5 pb-3.5 flex flex-wrap gap-3 text-xs font-bold">
                           <a href={release.assets.linuxDeb} className="text-primary hover:underline">pala_amd64.deb letöltése</a>
-                          <a href={release.assets.linuxAppImage} className="text-primary hover:underline">AppImage (asztali alkalmazás)</a>
                           <a href={release.assets.linuxTar} className="text-primary hover:underline">.tar.gz (önálló terminálos program)</a>
                         </div>
                       </div>
@@ -1218,27 +925,8 @@ dart run bin/pala.dart`}</pre>
               {installTab === "macos" && (
                 <div className="space-y-8">
                   <p className="text-xs text-muted">
-                    Apple Silicon (M1/M2/M3/M4) Mac számítógépekre. Az asztali alkalmazást a DMG-fájllal telepítheted, a parancssori (TUI) változatot Homebrew-val.
+                    A parancssori (TUI) változat Apple Silicon (M1/M2/M3/M4) Mac számítógépekre, Homebrew-val, telepítő szkripttel vagy ZIP-fájlból.
                   </p>
-
-                  <div className="bg-card border border-border p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <h3 className="text-sm font-bold text-fg flex items-center gap-2">
-                        <Download size={16} className="text-primary" />
-                        <span>Asztali alkalmazás (DMG)</span>
-                      </h3>
-                      <p className="text-xs text-muted leading-relaxed">
-                        Nyisd meg a letöltött <code className="text-primary font-mono">Pala-macOS.dmg</code> fájlt, és húzd a Pala ikonját az Alkalmazások mappába.
-                      </p>
-                    </div>
-                    <a
-                      href={release.assets.macDmg}
-                      className="inline-flex items-center justify-center gap-2 bg-primary-fill hover:bg-primary-fill-hover text-on-primary font-extrabold text-xs px-4 py-2.5 rounded-xl transition-colors shrink-0"
-                    >
-                      <Download size={14} />
-                      <span>Pala-macOS.dmg letöltése</span>
-                    </a>
-                  </div>
 
                   {/* Step 1 */}
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -1248,23 +936,44 @@ dart run bin/pala.dart`}</pre>
                         <h3 className="text-sm font-bold text-fg">Homebrew Telepítés</h3>
                       </div>
                       <p className="text-xs text-muted">
-                        Futtasd a két brew parancsot a Terminálban: az első hozzáadja a Pala tárolóját, a második telepíti a csomagot. A Homebrew csak a parancssori (TUI) változatot telepíti.
+                        Futtasd a két brew parancsot a Terminálban: az első hozzáadja a Pala tárolóját, a második telepíti a csomagot. Homebrew nélkül a telepítő szkript vagy a ZIP-fájl is jó.
                       </p>
                     </div>
-                    <div className="lg:col-span-7 bg-sidebar border border-border rounded-2xl overflow-hidden">
-                      <div className="px-3.5 py-2 bg-bg border-b border-border text-[11px] font-mono text-muted flex items-center justify-between">
-                        <span>Terminál (zsh)</span>
-                        <button
-                          aria-label="Másolás a vágólapra"
-                          onClick={() => handleCopy("brew tap CsPS0/pala https://github.com/CsPS0/pala && brew install CsPS0/pala/pala", "mac-cmd")}
-                          className="hover:text-fg transition-colors"
-                        >
-                          {copiedKey === "mac-cmd" ? <Check size={13} className="text-primary" /> : <Copy size={13} />}
-                        </button>
+                    <div className="lg:col-span-7 space-y-3">
+                      <div className="bg-sidebar border border-border rounded-2xl overflow-hidden">
+                        <div className="px-3.5 py-2 bg-bg border-b border-border text-[11px] font-mono text-muted flex items-center justify-between">
+                          <span>Terminál (zsh)</span>
+                          <button
+                            aria-label="Másolás a vágólapra"
+                            onClick={() => handleCopy("brew tap CsPS0/pala https://github.com/CsPS0/pala && brew install CsPS0/pala/pala", "mac-cmd")}
+                            className="hover:text-fg transition-colors"
+                          >
+                            {copiedKey === "mac-cmd" ? <Check size={13} className="text-primary" /> : <Copy size={13} />}
+                          </button>
+                        </div>
+                        <div className="p-3.5 font-mono text-xs text-primary space-y-1 overflow-x-auto">
+                          <div>brew tap CsPS0/pala https://github.com/CsPS0/pala</div>
+                          <div>brew install CsPS0/pala/pala</div>
+                        </div>
                       </div>
-                      <div className="p-3.5 font-mono text-xs text-primary space-y-1 overflow-x-auto">
-                        <div>brew tap CsPS0/pala https://github.com/CsPS0/pala</div>
-                        <div>brew install CsPS0/pala/pala</div>
+
+                      <div className="bg-sidebar border border-border rounded-2xl overflow-hidden">
+                        <div className="px-3.5 py-2 bg-bg border-b border-border text-[11px] font-mono text-muted flex items-center justify-between">
+                          <span>Telepítő szkript (Homebrew nélkül)</span>
+                          <button
+                            aria-label="Másolás a vágólapra"
+                            onClick={() => handleCopy("curl -fsSL https://raw.githubusercontent.com/CsPS0/pala/main/install.sh | bash", "mac-script")}
+                            className="hover:text-fg transition-colors"
+                          >
+                            {copiedKey === "mac-script" ? <Check size={13} className="text-primary" /> : <Copy size={13} />}
+                          </button>
+                        </div>
+                        <div className="p-3.5 font-mono text-xs text-primary overflow-x-auto">
+                          curl -fsSL https://raw.githubusercontent.com/CsPS0/pala/main/install.sh | bash
+                        </div>
+                        <div className="px-3.5 pb-3.5 flex flex-wrap gap-3 text-xs font-bold">
+                          <a href={release.assets.macZip} className="text-primary hover:underline">pala-macos.zip (önálló terminálos program)</a>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1308,7 +1017,7 @@ dart run bin/pala.dart`}</pre>
                         <h3 className="text-sm font-bold text-primary">Frissítés új verzióra</h3>
                       </div>
                       <p className="text-xs text-muted leading-relaxed">
-                        Homebrew vagy DMG alapú frissítés az adatok megőrzésével.
+                        Homebrew vagy szkriptes frissítés az adatok megőrzésével.
                       </p>
                     </div>
                     <div className="lg:col-span-7 bg-sidebar border border-border rounded-2xl p-4 space-y-2.5 text-xs text-muted">
@@ -1317,8 +1026,8 @@ dart run bin/pala.dart`}</pre>
                         <div className="font-mono text-primary">brew update && brew upgrade pala</div>
                       </div>
                       <div className="p-3 bg-card rounded-xl border border-border">
-                        <strong className="text-fg block mb-1">DMG csomag felülírás:</strong>
-                        Töltsd le a legújabb <code className="text-primary font-mono">Pala-macOS.dmg</code> fájlt, nyisd meg, és húzd a Pala ikont az Applications (Alkalmazások) mappába felülírással.
+                        <strong className="text-fg block mb-1">Telepítő szkript újrafuttatása:</strong>
+                        <div className="font-mono text-primary break-all">curl -fsSL https://raw.githubusercontent.com/CsPS0/pala/main/install.sh | bash</div>
                       </div>
                     </div>
                   </div>
@@ -1594,7 +1303,7 @@ dart run bin/pala.dart`}</pre>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="p-3.5 bg-sidebar border border-border rounded-xl space-y-1">
                     <code className="text-primary font-mono font-bold block">pala --desktop (vagy -g)</code>
-                    <p className="text-[11px] text-muted">A grafikus Pala Asztali Alkalmazás (Desktop GUI) azonnali elindítása.</p>
+                    <p className="text-[11px] text-muted">A grafikus asztali alkalmazás elindítása, ha magad fordítottad le (már nem karbantartott).</p>
                   </div>
                   <div className="p-3.5 bg-sidebar border border-border rounded-xl space-y-1">
                     <code className="text-primary font-mono font-bold block">pala --web (vagy -w)</code>
@@ -2125,13 +1834,13 @@ dart run bin/pala.dart`}</pre>
                     <h2 className="text-sm font-bold text-fg">Válaszd ki, hol használnád</h2>
                   </div>
                   <p className="text-xs text-muted leading-relaxed">
-                    Mindegyik a Kréta-adataidat mutatja, a különbségekről a „Melyiket válasszam?” oldal ír. Ha nem tudod eldönteni, a telefonos vagy a számítógépes alkalmazás a legegyszerűbb.
+                    Mindegyik a Kréta-adataidat mutatja, a különbségekről a „Melyiket válasszam?” oldal ír. Ha nem tudod eldönteni, a böngészőbővítmény a legegyszerűbb.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {[
-                      { icon: Smartphone, title: "Telefonon", text: "Androidra, iPhone-ra kísérletként.", tab: detectedOS === "ios" ? "ios" : "android" },
-                      { icon: Monitor, title: "Számítógépen", text: "Windowsra, Macre, Linuxra.", tab: detectedOS === "macos" || detectedOS === "linux" ? detectedOS : "windows" },
-                      { icon: Puzzle, title: "Böngészőben", text: "Chrome, Edge vagy Brave.", tab: "extension" },
+                      { icon: Puzzle, title: "Böngészőben", text: "Chrome, Edge vagy Brave. Ezt ajánljuk.", tab: "extension" },
+                      { icon: Terminal, title: "Terminálban", text: "Parancssori program Windowsra, Macre, Linuxra.", tab: detectedOS === "macos" || detectedOS === "linux" ? detectedOS : "windows" },
+                      { icon: Smartphone, title: "Telefonon", text: "Androidon Termuxban, haladóknak. iPhone-ra nincs.", tab: detectedOS === "ios" ? "ios" : "android" },
                     ].map((opt) => (
                       <button
                         key={opt.title}
@@ -2153,8 +1862,8 @@ dart run bin/pala.dart`}</pre>
                     <h2 className="text-sm font-bold text-fg">Telepítsd</h2>
                   </div>
                   <p className="text-xs text-muted leading-relaxed">
-                    A fenti gombok a megfelelő telepítési útmutatóhoz visznek. Számítógépen és telefonon elég elindítani a letöltött
-                    fájlt; ha a gép vagy a telefon rákérdez, engedélyezd a telepítést.
+                    A fenti gombok a megfelelő telepítési útmutatóhoz visznek. A bővítményt a böngésző bővítménykezelőjében töltöd be,
+                    a parancssori programot egyetlen paranccsal telepítheted.
                   </p>
                 </li>
 
@@ -2164,7 +1873,7 @@ dart run bin/pala.dart`}</pre>
                     <h2 className="text-sm font-bold text-fg">Lépj be a Kréta-fiókoddal</h2>
                   </div>
                   <p className="text-xs text-muted leading-relaxed">
-                    Keresd meg az iskoládat, majd lépj be ugyanúgy, mint a Krétába. Az alkalmazásban és a bővítményben a belépés a Kréta saját oldalán
+                    Keresd meg az iskoládat, majd lépj be ugyanúgy, mint a Krétába. A bővítményben a belépés a Kréta saját oldalán
                     történik, így a jelszavadat a Pala nem látja. Ha kétlépcsős azonosítást használsz, az is működik.
                   </p>
                 </li>
@@ -2200,8 +1909,9 @@ dart run bin/pala.dart`}</pre>
                   Melyik Pala verziót válasszam?
                 </h1>
                 <p className="text-sm text-muted leading-relaxed max-w-2xl">
-                  A Pala önálló felületeken (TUI, Desktop, Mobile, helyi Web UI és Böngészőbővítmény) érhető el, amelyek ugyanazt a titkosított, helyi adattárolást és közvetlen Kréta-kapcsolatot használják, de eltérő
-                  célra és fejlettségi szinten állnak. Az alábbi táblázat és a platformonkénti előnyök/hátrányok segítenek eldönteni, melyik illik hozzád.
+                  A Pala ajánlott változata a Böngészőbővítmény, emellett a TUI (és a hozzá tartozó helyi Web UI) is karbantartott; a Desktop és Mobile
+                  alkalmazás már nem. Mindegyik ugyanazt a titkosított, helyi adattárolást és közvetlen Kréta-kapcsolatot használja, de eltérő célra és
+                  fejlettségi szinten állnak. Az alábbi táblázat és a platformonkénti előnyök/hátrányok segítenek eldönteni, melyik illik hozzád.
                 </p>
               </div>
 
@@ -2229,8 +1939,8 @@ dart run bin/pala.dart`}</pre>
                       <tr className="border-t border-border">
                         <td className="p-3 font-semibold text-fg">Telepítés</td>
                         <td className="p-3">Egyetlen bináris</td>
-                        <td className="p-3">Telepítő / bundle</td>
-                        <td className="p-3">Android: APK • iOS: IPA (kísérleti)</td>
+                        <td className="p-3">Csak forráskódból</td>
+                        <td className="p-3">Csak forráskódból</td>
                         <td className="p-3">ZIP betöltése fejlesztői módban</td>
                       </tr>
                       <tr className="border-t border-border">
@@ -2250,29 +1960,29 @@ dart run bin/pala.dart`}</pre>
                       <tr className="border-t border-border">
                         <td className="p-3 font-semibold text-fg">Háttér-értesítés (új jegy)</td>
                         <td className="p-3"><CheckCircle2 size={14} className="text-primary" /> <span className="text-[10px]">(daemon)</span></td>
-                        <td className="p-3"><AlertTriangle size={14} className="text-primary" /> <span className="text-[10px]">fejlesztés alatt</span></td>
+                        <td className="p-3"><AlertTriangle size={14} className="text-primary" /> <span className="text-[10px]">nincs</span></td>
                         <td className="p-3"><CheckCircle2 size={14} className="text-primary" /> <span className="text-[10px]">Android: igen, iPhone: nem</span></td>
                         <td className="p-3">Csak nyitott böngésző mellett</td>
                       </tr>
                       <tr className="border-t border-border">
                         <td className="p-3 font-semibold text-fg">Git-alapú jegytörténet export</td>
                         <td className="p-3"><CheckCircle2 size={14} className="text-primary" /></td>
-                        <td className="p-3"><AlertTriangle size={14} className="text-primary" /> <span className="text-[10px]">még nincs</span></td>
+                        <td className="p-3"><AlertTriangle size={14} className="text-primary" /> <span className="text-[10px]">nincs</span></td>
                         <td className="p-3">—</td>
                         <td className="p-3">—</td>
                       </tr>
                       <tr className="border-t border-border">
                         <td className="p-3 font-semibold text-fg">Több mentett profil kezelése</td>
                         <td className="p-3"><CheckCircle2 size={14} className="text-primary" /></td>
-                        <td className="p-3"><AlertTriangle size={14} className="text-primary" /> <span className="text-[10px]">még nincs</span></td>
-                        <td className="p-3"><AlertTriangle size={14} className="text-primary" /> <span className="text-[10px]">még nincs</span></td>
+                        <td className="p-3"><AlertTriangle size={14} className="text-primary" /> <span className="text-[10px]">nincs</span></td>
+                        <td className="p-3"><AlertTriangle size={14} className="text-primary" /> <span className="text-[10px]">nincs</span></td>
                         <td className="p-3"><CheckCircle2 size={14} className="text-primary" /></td>
                       </tr>
                       <tr className="border-t border-border">
                         <td className="p-3 font-semibold text-fg">Fejlettségi szint</td>
                         <td className="p-3 text-primary font-bold">Stabil, teljes funkciókészlet</td>
-                        <td className="p-3 text-primary font-bold">Aktív fejlesztés alatt</td>
-                        <td className="p-3 text-primary font-bold">Korai fejlesztési fázis</td>
+                        <td className="p-3 text-primary font-bold">Nem karbantartott</td>
+                        <td className="p-3 text-primary font-bold">Nem karbantartott</td>
                         <td className="p-3 text-primary font-bold">Stabil, teljes funkciókészlet</td>
                       </tr>
                     </tbody>
@@ -2284,11 +1994,10 @@ dart run bin/pala.dart`}</pre>
               <div className="bg-primary/10 border border-primary/30 rounded-2xl p-4 flex gap-3">
                 <Info size={18} className="text-primary shrink-0 mt-0.5" />
                 <p className="text-xs text-muted leading-relaxed">
-                  <strong className="text-fg">Miért nem egyenlő még minden platform tudása?</strong> A Desktop és Mobile alkalmazás közös Flutter
-                  kódbázisra épül, és ugyanazt a hálózati/titkosítási réteget használja, mint a TUI — de a felhasználói felületet nulláról építjük újra
-                  minden nézethez, ezért egyes régebb óta létező TUI-funkciók (pl. Git-alapú jegytörténet export, heti jegy-hőtérkép, több profil közötti
-                  gyors váltás, asztali háttér-értesítés) még nincsenek átportolva. Ezek folyamatosan kerülnek át — addig is a TUI és a Böngésző
-                  Kiterjesztés számít a legteljesebb, leginkább kiforrott verziónak.
+                  <strong className="text-fg">Melyik változatot fejlesztjük?</strong> Elsősorban a böngészőbővítményt, másodsorban a parancssori (TUI)
+                  változatot. A Desktop és Mobile alkalmazás (közös Flutter kódbázis) már nem karbantartott, és a kiadások között sincs telepítője:
+                  a forráskódja a tároló <code className="text-primary font-mono">app/</code> mappájában maradt, ha valaki maga szeretné lefordítani.
+                  Néhány TUI-funkció (pl. Git-alapú jegytörténet export, heti jegy-hőtérkép, több profil közötti gyors váltás) nem került át bele.
                 </p>
               </div>
 
@@ -2313,14 +2022,14 @@ dart run bin/pala.dart`}</pre>
                 <div className="bg-card border border-border rounded-2xl p-5 space-y-3">
                   <div className="flex items-center gap-2 text-sm font-bold text-primary">
                     <Monitor size={16} />
-                    <span>Desktop (Windows / macOS / Linux)</span>
+                    <span>Desktop (Windows / macOS / Linux) — nem karbantartott</span>
                   </div>
                     <div className="space-y-1.5">
-                    <div className="flex items-start gap-2 text-xs text-muted"><CheckCircle2 size={13} className="text-primary shrink-0 mt-0.5" /><span>Közös Flutter felületi kódbázis (Windows, macOS, Linux, Android, és kísérletként iOS) a konzisztens karbantartásért.</span></div>
+                    <div className="flex items-start gap-2 text-xs text-muted"><AlertTriangle size={13} className="text-primary shrink-0 mt-0.5" /><span>Már nem kap frissítést, és a kiadások között nincs telepítője: csak a forráskódjából fordítható le.</span></div>
                     <div className="flex items-start gap-2 text-xs text-muted"><CheckCircle2 size={13} className="text-primary shrink-0 mt-0.5" /><span>Igazi grafikus vizualizációk, interaktív diagramok, egérrel/érintéssel kényelmesen kezelhető felület.</span></div>
                     <div className="flex items-start gap-2 text-xs text-muted"><CheckCircle2 size={13} className="text-primary shrink-0 mt-0.5" /><span>A háttérben ugyanazt a Kréta-klienst használja, mint a TUI — nincs duplikált, eltérően viselkedő hálózati logika.</span></div>
                     <div className="flex items-start gap-2 text-xs text-muted"><AlertTriangle size={13} className="text-primary shrink-0 mt-0.5" /><span>Nagyobb telepítő méret és memóriaigény (~120–180 MB) a TUI-hoz képest.</span></div>
-                    <div className="flex items-start gap-2 text-xs text-muted"><AlertTriangle size={13} className="text-primary shrink-0 mt-0.5" /><span>Néhány TUI-funkció (Git-export, heti hőtérkép, profilváltás, automatikus értesítés) még fejlesztés alatt.</span></div>
+                    <div className="flex items-start gap-2 text-xs text-muted"><AlertTriangle size={13} className="text-primary shrink-0 mt-0.5" /><span>Néhány TUI-funkció (Git-export, heti hőtérkép, profilváltás, automatikus értesítés) hiányzik belőle.</span></div>
                   </div>
                 </div>
 
@@ -2328,13 +2037,13 @@ dart run bin/pala.dart`}</pre>
                 <div className="bg-card border border-border rounded-2xl p-5 space-y-3">
                   <div className="flex items-center gap-2 text-sm font-bold text-primary">
                     <Smartphone size={16} />
-                    <span>Mobile (Android • iOS kísérleti)</span>
+                    <span>Mobile (Android • iOS) — nem karbantartott</span>
                   </div>
                   <div className="space-y-1.5">
                     <div className="flex items-start gap-2 text-xs text-muted"><CheckCircle2 size={13} className="text-primary shrink-0 mt-0.5" /><span>Natív érintéses felület, reklám és nyomkövetés nélkül.</span></div>
-                    <div className="flex items-start gap-2 text-xs text-muted"><CheckCircle2 size={13} className="text-primary shrink-0 mt-0.5" /><span>Android: közvetlen APK letöltés, telepítés áruházi engedélyek nélkül is.</span></div>
-                    <div className="flex items-start gap-2 text-xs text-muted"><AlertTriangle size={13} className="text-primary shrink-0 mt-0.5" /><span>Az iOS-változat kísérleti: aláíratlan IPA, amelyet a felhasználó a saját ingyenes Apple ID-jével tesz fel (AltStore vagy Sideloadly), és 7 naponta frissíteni kell. Weboldalként (PWA) a Safari CORS-szabályai miatt nem érhetné el a Krétát köztes szerver nélkül, ami adatvédelmileg kizárt.</span></div>
-                    <div className="flex items-start gap-2 text-xs text-muted"><AlertTriangle size={13} className="text-primary shrink-0 mt-0.5" /><span>Háttér-értesítés (új jegy, elmaradó óra) Androidon működik; iPhone-on az adatok csak megnyitáskor frissülnek.</span></div>
+                    <div className="flex items-start gap-2 text-xs text-muted"><AlertTriangle size={13} className="text-primary shrink-0 mt-0.5" /><span>Már nem kap frissítést, és nincs letölthető APK vagy iPhone-os fájl: csak a forráskódjából fordítható le.</span></div>
+                    <div className="flex items-start gap-2 text-xs text-muted"><AlertTriangle size={13} className="text-primary shrink-0 mt-0.5" /><span>Weboldalként (PWA) a Safari CORS-szabályai miatt nem érhetné el a Krétát köztes szerver nélkül, ami adatvédelmileg kizárt.</span></div>
+                    <div className="flex items-start gap-2 text-xs text-muted"><AlertTriangle size={13} className="text-primary shrink-0 mt-0.5" /><span>Androidon helyette a parancssori változat használható Termuxban.</span></div>
                   </div>
                 </div>
 
@@ -2380,10 +2089,10 @@ dart run bin/pala.dart`}</pre>
                   <span>Gyors ajánlás</span>
                 </div>
                 <ul className="space-y-1.5 text-xs text-muted">
+                  <li><strong className="text-fg">Ha grafikus felületet szeretnél, vagy nem tudod eldönteni:</strong> Böngészőbővítmény (ajánlott).</li>
                   <li><strong className="text-fg">Ha minden funkció kell és nem zavar a terminál:</strong> TUI.</li>
-                  <li><strong className="text-fg">Ha csak gyorsan bele akarsz nézni a jegyeidbe a böngészőből:</strong> Böngészőbővítmény.</li>
-                  <li><strong className="text-fg">Ha grafikus felületet szeretnél asztali gépen, és elfogadod, hogy pár TUI-funkció még hiányzik:</strong> Asztali alkalmazás.</li>
-                  <li><strong className="text-fg">Ha telefonon/tableten szeretnéd használni:</strong> Mobil alkalmazás (Android APK, iPhone-ra kísérleti telepítés AltStore-ral).</li>
+                  <li><strong className="text-fg">Ha Androidon szeretnéd használni:</strong> a TUI Termuxban.</li>
+                  <li><strong className="text-fg">Az asztali és a telefonos alkalmazás</strong> már nem karbantartott, telepítője sincs; csak a forráskódjából fordítható le.</li>
                 </ul>
               </div>
             </div>
@@ -2470,6 +2179,8 @@ dart run bin/pala.dart`}</pre>
                 </p>
               </div>
 
+              <UnmaintainedAppNotice />
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="bg-card border border-border p-5 rounded-2xl space-y-3">
                   <div className="flex items-center gap-2 text-sm font-bold text-primary">
@@ -2527,9 +2238,11 @@ dart run bin/pala.dart`}</pre>
                   Pala Mobile (Mobil Alkalmazás)
                 </h1>
                 <p className="text-sm text-muted leading-relaxed max-w-2xl">
-                  Reklámmentes Kréta alkalmazás Android eszközökre, és kísérletként iPhone-ra.
+                  Reklámmentes Kréta alkalmazás volt Android eszközökre, és kísérletként iPhone-ra.
                 </p>
               </div>
+
+              <UnmaintainedAppNotice />
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="bg-card border border-border p-5 rounded-2xl space-y-3">
@@ -2539,12 +2252,12 @@ dart run bin/pala.dart`}</pre>
                   </div>
                   <ul className="space-y-2 text-xs text-muted">
                     <li className="p-2.5 bg-sidebar rounded-xl border border-border">
-                      <strong className="text-fg block mb-0.5">Android Közvetlen APK:</strong>
-                      Letölthető és egy kattintással telepíthető önálló APK (ARM64, ARMv7, x86_64 vagy univerzális).
+                      <strong className="text-fg block mb-0.5">Nincs letölthető telepítő:</strong>
+                      APK és iPhone-os fájl már nem készül. Aki szeretné, a forráskódból maga fordíthatja le.
                     </li>
                     <li className="p-2.5 bg-sidebar rounded-xl border border-border">
-                      <strong className="text-fg block mb-0.5">iPhone és iPad (kísérleti):</strong>
-                      App Store nélkül, a saját ingyenes Apple ID-ddel telepíthető AltStore-ral vagy Sideloadlyval, hetente frissíteni kell. Részletek a Telepítés &rarr; iOS fülön.
+                      <strong className="text-fg block mb-0.5">Androidon helyette:</strong>
+                      A parancssori változat Termuxban fut, részletek a Telepítés &rarr; Android fülön.
                     </li>
                     <li className="p-2.5 bg-sidebar rounded-xl border border-border">
                       <strong className="text-fg block mb-0.5">Offline adatelérés:</strong>
@@ -3012,10 +2725,10 @@ dart run bin/pala.dart`}</pre>
                       Egy ilyen központi szerver üzemeltetése azt jelentené, hogy <strong>több tízezer magyar diák és szülő felhasználóneve, jelszava, jegyei, hiányzásai és személyes adatai</strong> ezen a külső szerveren keresztül áramlanának. Ez súlyos GDPR adatvédelmi kockázatot teremtene, a fejlesztőt adatfeldolgozóvá tenné, amihez szülői és hatósági engedélyek kellenének.
                     </p>
                     <div className="p-3 bg-sidebar rounded-xl border border-border text-primary font-semibold">
-                      Ezért a Pala kizárólag <strong>kliensoldali alkalmazásként</strong> (Windows, Linux, macOS, Android, iPhone, böngészőbővítmény) érhető el: az adataid közvetlenül a te saját eszközödről kommunikálnak a hivatalos Kréta szerverrel, köztes szerverek nélkül!
+                      Ezért a Pala kizárólag <strong>kliensoldali programként</strong> (böngészőbővítmény, valamint parancssori program Windowsra, Linuxra, macOS-re, illetve Androidon Termuxban) érhető el: az adataid közvetlenül a te saját eszközödről kommunikálnak a hivatalos Kréta szerverrel, köztes szerverek nélkül!
                     </div>
                     <p>
-                      <strong className="text-fg">Ezért nincs iPhone-ra weboldalas változat sem:</strong> a Safari nem engedi, hogy egy weboldal köztes szerver nélkül beszéljen a Krétával. iPhone-ra ezért natív alkalmazás készül, amelyet App Store nélkül, a saját ingyenes Apple ID-ddel telepíthetsz (kísérleti, részletek a Telepítés &rarr; iOS fülön).
+                      <strong className="text-fg">Ezért nincs iPhone-ra weboldalas változat sem:</strong> a Safari nem engedi, hogy egy weboldal köztes szerver nélkül beszéljen a Krétával. A korábbi, kísérleti iPhone-os alkalmazás a telefonos alkalmazással együtt már nem karbantartott, és letölthető változata sincs.
                     </p>
                   </div>
                 </div>
@@ -3031,17 +2744,17 @@ dart run bin/pala.dart`}</pre>
                   </p>
                 </div>
 
-                {/* FAQ 3: Windows SmartScreen & Play Protect */}
+                {/* FAQ 3: Windows SmartScreen */}
                 <div className="bg-card border border-border p-6 rounded-2xl space-y-2">
                   <div className="flex items-center gap-2 text-sm font-bold text-fg">
                     <AlertTriangle size={16} className="text-primary" />
-                    <span>Miért jelez a Windows SmartScreen vagy az Android Play Protect?</span>
+                    <span>Miért jelez a Windows SmartScreen?</span>
                   </div>
                   <p className="text-xs text-muted leading-relaxed mt-2 sm:pl-6">
-                    A Pala egy nonprofit, közösségi nyílt forráskódú projekt, így nem rendelkezik évi több százezer forintos Microsoft/Google EV digitális aláíró tanúsítvánnyal. A forráskód nyilvános és ellenőrizhető a GitHubon. Windows alatt kattints a <strong>„További információ”</strong> &gt; <strong>„Futtatás mindenképpen”</strong> gombra.
+                    A Pala egy nonprofit, közösségi nyílt forráskódú projekt, így nem rendelkezik évi több százezer forintos Microsoft EV digitális aláíró tanúsítvánnyal. A forráskód nyilvános és ellenőrizhető a GitHubon. Windows alatt kattints a <strong>„További információ”</strong> &gt; <strong>„Futtatás mindenképpen”</strong> gombra.
                   </p>
                   <p className="text-xs text-muted leading-relaxed mt-2 sm:pl-6">
-                    Ezt csak akkor tedd, ha a fájlt a <strong>pala-app.hu</strong> oldalról vagy a GitHub Releases oldalról töltötted le, soha ne más által küldött példányt futtass. Minden kiadás mellett ott a <strong>SHA256SUMS</strong> fájl: a letöltött fájl ellenőrző összegének egyeznie kell a benne szereplővel. Windowson: <code className="font-mono text-primary">Get-FileHash .\Pala-Setup.exe</code>, Linuxon: <code className="font-mono text-primary">sha256sum -c SHA256SUMS --ignore-missing</code>, macOS-en: <code className="font-mono text-primary">shasum -a 256 -c SHA256SUMS --ignore-missing</code>.
+                    Ezt csak akkor tedd, ha a fájlt a <strong>pala-app.hu</strong> oldalról vagy a GitHub Releases oldalról töltötted le, soha ne más által küldött példányt futtass. Minden kiadás mellett ott a <strong>SHA256SUMS</strong> fájl: a letöltött fájl ellenőrző összegének egyeznie kell a benne szereplővel. Windowson: <code className="font-mono text-primary">Get-FileHash .\pala-windows-x64.zip</code>, Linuxon: <code className="font-mono text-primary">sha256sum -c SHA256SUMS --ignore-missing</code>, macOS-en: <code className="font-mono text-primary">shasum -a 256 -c SHA256SUMS --ignore-missing</code>.
                   </p>
                 </div>
 

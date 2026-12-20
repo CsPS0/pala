@@ -7,14 +7,14 @@
 [![Release](https://img.shields.io/github/v/release/CsPS0/pala)](https://github.com/CsPS0/pala/releases)
 [![CI](https://github.com/CsPS0/pala/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/CsPS0/pala/actions/workflows/ci.yml)
 
-A **Pala** ingyenes, nyílt forráskódú kliens a Kréta e-naplóhoz. Gyorsan és reklámok nélkül mutatja meg a jegyeidet, az órarendedet, a hiányzásaidat, a házi feladataidat és az üzeneteidet, négy formában:
+A **Pala** ingyenes, nyílt forráskódú kliens a Kréta e-naplóhoz. Gyorsan és reklámok nélkül mutatja meg a jegyeidet, az órarendedet, a hiányzásaidat, a házi feladataidat és az üzeneteidet, két formában:
 
 1. **Böngésző-kiterjesztés**: Chrome, Brave és Edge
-2. **Mobilalkalmazás**: Android, és kísérletként iPhone (AltStore-ral, lásd [az iPhone-os útmutatót](https://pala-app.hu/docs#inst-ios))
-3. **Terminálos alkalmazás (TUI)**: Windows, Linux, macOS és Android (Termux)
-4. **Asztali alkalmazás**: Windows, Linux és macOS; ugyanaz, mint a mobilalkalmazás, csak asztali felülettel
+2. **Terminálos alkalmazás (TUI)**: Windows, Linux, macOS és Android (Termux)
 
-A fejlesztési prioritás is ez a sorrend: a kiterjesztés kapja a legtöbb figyelmet, az asztali alkalmazás a legkevesebbet.
+A fejlesztési prioritás is ez a sorrend: a kiterjesztés kapja a legtöbb figyelmet.
+
+A korábbi **mobil- és asztali alkalmazás** (Flutter, Android, iPhone, Windows, Linux, macOS) már nem kap fejlesztést és kiadást. A forráskódja megmaradt az [`app/`](app/) mappában, így aki szeretné, maga lefordíthatja, de ehhez nincs támogatás.
 
 Weboldal: [pala-app.hu](https://pala-app.hu)
 
@@ -35,15 +35,16 @@ A böngésző-kiterjesztés ezen felül a háttérben megújítja a Kréta munka
 
 ### Forráskódból
 
-Szükséges a [Dart SDK](https://dart.dev/get-dart), az asztali alkalmazáshoz a [Flutter SDK](https://flutter.dev) is.
+Szükséges a [Dart SDK](https://dart.dev/get-dart).
 
 ```bash
 git clone https://github.com/CsPS0/pala.git
 cd pala
 dart pub get
-dart compile exe bin/pala.dart -o pala    # terminálos alkalmazás
-cd app && flutter build windows           # asztali alkalmazás (vagy: linux, macos)
+dart compile exe bin/pala.dart -o pala
 ```
+
+A nem karbantartott mobil- és asztali alkalmazáshoz a [Flutter SDK](https://flutter.dev) is kell: `cd app && flutter build windows` (vagy `linux`, `macos`, `apk`). A részletek a [fejlesztői dokumentációban](docs/DEV.md) vannak.
 
 ### Android (Termux)
 
@@ -67,17 +68,13 @@ Gyorsabb indításhoz lefordíthatod natívan is: `dart compile exe bin/pala.dar
 
 ### Telepítők
 
-A kész telepítők a [legfrissebb kiadásnál](https://github.com/CsPS0/pala/releases/latest) vannak, lépésről lépésre a [weboldal útmutatójában](https://pala-app.hu/docs?page=installation).
-
-- **Android**: töltsd le a `pala-universal.apk` fájlt a telefonon, nyisd meg, és engedélyezd a telepítést, ha a telefon rákérdez.
-- **iPhone (kísérleti)**: a `Pala.ipa` App Store nélkül, a saját ingyenes Apple ID-ddel tehető fel AltStore-ral vagy Sideloadlyval, és 7 naponta frissíteni kell. Útmutató: [pala-app.hu/docs#inst-ios](https://pala-app.hu/docs#inst-ios).
+A terminálos alkalmazás kész csomagjai a [legfrissebb kiadásnál](https://github.com/CsPS0/pala/releases/latest) vannak, lépésről lépésre a [weboldal útmutatójában](https://pala-app.hu/docs?page=installation).
 
 <details>
 <summary>Windows, Linux, macOS és csomagkezelők</summary>
 
 **Windows**
 
-- Grafikus telepítő: [Pala-Setup.exe](https://github.com/CsPS0/pala/releases/latest) (asztali alkalmazás, terminálos alkalmazás és PATH, választhatóan)
 - PowerShell:
   ```powershell
   irm https://raw.githubusercontent.com/CsPS0/pala/main/install.ps1 | iex
@@ -117,7 +114,7 @@ A kész telepítők a [legfrissebb kiadásnál](https://github.com/CsPS0/pala/re
 
 ```bash
 pala              # terminálos felület
-pala --desktop    # asztali alkalmazás (röviden: pala -g)
+pala --desktop    # saját fordítású asztali alkalmazás indítása (röviden: pala -g)
 pala dash         # közvetlenül az élő dashboard
 pala --web        # helyi webes felület a böngészőben (röviden: pala -w)
 pala --demo       # demó profil (Teszt Elek), bejelentkezés nélkül

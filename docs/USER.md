@@ -1,6 +1,6 @@
 # Felhasználói Kézikönyv
 
-A **Pala** ingyenes, nyílt forráskódú Kréta e-napló kliens, négy formában: böngésző-kiterjesztés, mobil alkalmazás (Android, és kísérletként iPhone), asztali alkalmazás és terminálos alkalmazás (TUI). Ez a dokumentum főleg a terminálos alkalmazást és a böngésző-kiterjesztést mutatja be. A telepítés lépésről lépésre, képernyőképekkel a weboldalon van: [pala-app.hu/docs](https://pala-app.hu/docs).
+A **Pala** ingyenes, nyílt forráskódú Kréta e-napló kliens, két formában: böngésző-kiterjesztés és terminálos alkalmazás (TUI). A korábbi mobil- és asztali alkalmazás már nem kap fejlesztést és kiadást, a forráskódja az `app/` mappában maradt. Ez a dokumentum a terminálos alkalmazást és a böngésző-kiterjesztést mutatja be. A telepítés lépésről lépésre, képernyőképekkel a weboldalon van: [pala-app.hu/docs](https://pala-app.hu/docs).
 
 ## 1. Bejelentkezés és Demó Üzemmód
 - **Normál bejelentkezés**: Az első indításkor meg kell adni az intézmény kódját (pl. `bmszc-neumann`). Ha nem tudod a kódot, használd a beépített keresőt az iskola neve alapján. A bejelentkezéshez az oktatási azonosítóra és a jelszóra van szükség.
@@ -40,7 +40,7 @@ A főmenü "Beállítások" opciójában az alábbi funkciók érhetők el:
 
 ## 4. Komponensek, Rendszerintegráció & Eltávolítás
 A Pala teljes komponenskezelési támogatással rendelkezik a parancssorból és a grafikus beállításokból is:
-- **Asztali Alkalmazás indítása**: `pala --desktop` vagy `pala -g`
+- **Asztali Alkalmazás indítása**: `pala --desktop` vagy `pala -g` (csak ha magad fordítottad és telepítetted, mert az asztali alkalmazás már nem kap kiadást)
 - **Helyi webes felület indítása a böngészőben**: `pala --web` vagy `pala -w`
 - **Indulás közvetlenül az élő dashboardon**: `pala dash` (a demó profillal is: `pala --demo dash`)
 - **Bejelentkezés kapcsolókkal** (például szkriptekből): `pala -i <intézménykód> -u <oktatási azonosító>`. A jelszót a `PALA_PASSWORD` környezeti változóban add meg, ne a `-p` kapcsolóval, mert az látszik a folyamatlistában és a shell előzményeiben.
@@ -70,9 +70,7 @@ A Pala teljes komponenskezelési támogatással rendelkezik a parancssorból és
 
 ## 7. Mobil alkalmazás (Android és iPhone)
 
-- **Android**: a `pala-universal.apk` a [legfrissebb kiadásnál](https://github.com/CsPS0/pala/releases/latest). Telepítés után a háttérben is figyeli az új jegyeket és feladatokat, és értesítést küld.
-- **iPhone (kísérleti)**: a `Pala.ipa` App Store nélkül, a saját ingyenes Apple ID-ddel tehető fel AltStore-ral vagy Sideloadlyval, és 7 naponta frissíteni kell. iPhone-on az adatok megnyitáskor frissülnek, háttér-értesítés nincs. Lépésről lépésre: [pala-app.hu/docs#inst-ios](https://pala-app.hu/docs#inst-ios). A módszer ötletét [Pacuka](https://pacuka.hu/) adta.
-- **Bejelentkezés**: ha a fiókodon CAPTCHA vagy kétlépcsős azonosítás van, a Kréta saját oldala az alkalmazáson belül nyílik meg, ott fejezed be a belépést.
+A mobilalkalmazás már nem kap fejlesztést és kiadást, ezért APK és iPhone-os telepítő sincs többé. A forráskódja az [`app/`](https://github.com/CsPS0/pala/tree/main/app) mappában maradt, aki szeretné, maga lefordíthatja. Androidon a terminálos alkalmazás Termuxban fut (lásd a README-t).
 
 ## 8. Pala Böngésző Kiterjesztés (Browser Extension)
 

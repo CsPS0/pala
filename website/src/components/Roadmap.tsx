@@ -10,9 +10,8 @@ export function Roadmap() {
       bulletClass: "bg-primary",
       icon: CheckCircle2,
       items: [
-        "Alkalmazás számítógépre (Windows, Mac, Linux)",
-        "Alkalmazás androidos telefonra",
         "Böngészőbővítmény Chrome-ba, Edge-be és Brave-be",
+        "Parancssori változat Windowsra, Macre, Linuxra és Androidra (Termux)",
         "Világos és sötét megjelenés",
         "Visszaszámláló a következő óráig, helyettesítések és elmaradó órák",
         "A és B hét felismerése",
@@ -23,7 +22,6 @@ export function Roadmap() {
         "Éves összefoglaló kép (Pala Wrapped)",
         "Net nélkül is mutatja a legutóbbi adataidat",
         "Belépés kétlépcsős azonosítással is",
-        "Haladóknak: parancssori változat",
       ],
     },
     {
@@ -48,8 +46,6 @@ export function Roadmap() {
       items: [
         "Automatikus szinkron a Google és az Apple naptárával",
         "Jegyzetek megosztása az osztálytársakkal",
-        "Kis ablak (widget) az asztalra Windowson és Macen",
-        "Az iPhone-os változat kipróbálása és értesítések iPhone-on",
       ],
     },
   ];

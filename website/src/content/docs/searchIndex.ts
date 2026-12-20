@@ -24,35 +24,26 @@ export const SEARCH_INDEX: SearchIndexItem[] = [
     tabId: "windows",
     title: "Telepítés Windows alatt",
     category: "Kezdés / Telepítés",
-    description: "Grafikus Inno Setup telepítő, Scoop parancs és Defender SmartScreen feloldás.",
-    keywords: ["windows", "exe", "setup", "scoop", "smartscreen", "defender", "powershell", "eltávolítás"]
-  },
-  {
-    id: "inst-android",
-    pageId: "installation",
-    tabId: "android",
-    title: "Telepítés Android eszközökre",
-    category: "Kezdés / Telepítés",
-    description: "Universal, ARM64, ARMv7 (régebbi telefonok), x86_64 (BlueStacks emulátorok) és architektúra választó útmutató.",
-    keywords: ["android", "apk", "universal", "arm64", "armv7", "32-bit", "x86_64", "emulátor", "bluestacks", "nox", "wsa", "telefon", "mobil"]
+    description: "A parancssori változat: PowerShell telepítő (install.ps1), Scoop parancs vagy ZIP-fájl (pala.exe).",
+    keywords: ["windows", "exe", "pala.exe", "zip", "scoop", "powershell", "install.ps1", "eltávolítás"]
   },
   {
     id: "inst-android-termux",
     pageId: "installation",
     tabId: "android",
-    title: "Android Termux telepítés (TUI, root nélkül)",
+    title: "Telepítés Androidra: Termux (TUI, root nélkül)",
     category: "Kezdés / Telepítés",
-    description: "pkg install dart, git clone és dart run — a Pala TUI futtatása Termux terminál-emulátorban APK nélkül.",
-    keywords: ["termux", "pkg install", "dart", "tui", "terminál", "android", "root nélkül"]
+    description: "pkg install dart, git clone és dart run: a Pala parancssori változata Termux terminál-emulátorban. Telefonos alkalmazás már nincs.",
+    keywords: ["termux", "pkg install", "dart", "tui", "terminál", "android", "telefon", "mobil", "root nélkül"]
   },
   {
     id: "inst-ios",
     pageId: "installation",
     tabId: "ios",
-    title: "iOS (iPhone/iPad) — telepítés AltStore-ral",
+    title: "iOS (iPhone/iPad): nincs Pala",
     category: "Kezdés / Telepítés",
-    description: "Kísérleti iPhone-os telepítés App Store nélkül, a saját ingyenes Apple ID-ddel: AltStore vagy Sideloadly, frissítés 7 naponta.",
-    keywords: ["ios", "iphone", "ipad", "ipa", "altstore", "altserver", "sideloadly", "sideload", "apple id", "7 nap", "kísérleti"]
+    description: "iPhone-ra és iPadre nincs Pala: a telefonos alkalmazás már nem karbantartott. Számítógépen a böngészőbővítményt ajánljuk.",
+    keywords: ["ios", "iphone", "ipad", "apple", "nem elérhető"]
   },
   {
     id: "inst-linux",
@@ -60,8 +51,8 @@ export const SEARCH_INDEX: SearchIndexItem[] = [
     tabId: "linux",
     title: "Telepítés Linux rendszerekre",
     category: "Kezdés / Telepítés",
-    description: "Telepítő script, .deb csomag, AppImage, .tar.gz és Arch AUR (yay/paru).",
-    keywords: ["linux", "ubuntu", "debian", "apt", "deb", "appimage", "aur", "arch", "manjaro", "yay", "paru", "script", "curl"]
+    description: "A parancssori változat: telepítő script, .deb csomag, .tar.gz és Arch AUR (yay/paru).",
+    keywords: ["linux", "ubuntu", "debian", "apt", "deb", "tar.gz", "aur", "arch", "manjaro", "yay", "paru", "script", "curl"]
   },
   {
     id: "inst-mac",
@@ -69,8 +60,8 @@ export const SEARCH_INDEX: SearchIndexItem[] = [
     tabId: "macos",
     title: "Telepítés macOS alatt",
     category: "Kezdés / Telepítés",
-    description: "Homebrew telepítés Apple Silicon Mac gépekre.",
-    keywords: ["macos", "mac", "apple", "silicon", "m1", "m2", "m3", "homebrew", "brew", "zsh"]
+    description: "A parancssori változat Apple Silicon Mac gépekre: Homebrew, telepítő script vagy ZIP-fájl.",
+    keywords: ["macos", "mac", "apple", "silicon", "m1", "m2", "m3", "homebrew", "brew", "zsh", "zip", "curl"]
   },
   {
     id: "inst-ext",
@@ -126,7 +117,7 @@ export const SEARCH_INDEX: SearchIndexItem[] = [
     pageId: "platformvalasztas",
     title: "Melyiket válasszam? (Platform Összehasonlítás)",
     category: "Kezdés / Melyiket válasszam?",
-    description: "A parancssori, az asztali, a telefonos változat és a böngészőbővítmény előnyei és hátrányai egy táblázatban.",
+    description: "A böngészőbővítmény (ajánlott), a parancssori változat és a már nem karbantartott asztali és telefonos alkalmazás egy táblázatban.",
     keywords: ["melyiket válasszam", "összehasonlítás", "platform", "flutter", "tui vagy desktop", "melyik verzió", "előnyök", "hátrányok"]
   },
   {
@@ -142,7 +133,7 @@ export const SEARCH_INDEX: SearchIndexItem[] = [
     pageId: "desktop",
     title: "Pala Desktop (Grafikus Alkalmazás)",
     category: "Változatok / Számítógépes alkalmazás",
-    description: "Flutter alapú asztali alkalmazás heti mátrixszal, diagramokkal, átlagtrendekkel és bizonyítvány tervezővel.",
+    description: "Flutter alapú asztali alkalmazás, már nem karbantartott: telepítője nincs, csak a forráskódjából fordítható le.",
     keywords: ["desktop", "asztali", "gui", "windows", "flutter", "linux", "macos", "grafikus"]
   },
   {
@@ -150,8 +141,8 @@ export const SEARCH_INDEX: SearchIndexItem[] = [
     pageId: "mobile",
     title: "Pala Mobile (Mobil Alkalmazás)",
     category: "Változatok / Telefonos alkalmazás",
-    description: "Android APK, érintés-optimalizált felület, zero ads, offline mód. iPhone-ra kísérleti IPA.",
-    keywords: ["mobile", "mobil", "android", "apk", "ios", "iphone", "ipa", "érintőképernyő"]
+    description: "Flutter alapú telefonos alkalmazás, már nem karbantartott: APK és iPhone-os fájl nincs, csak a forráskódjából fordítható le.",
+    keywords: ["mobile", "mobil", "android", "apk", "ios", "iphone", "érintőképernyő", "nem karbantartott"]
   },
   {
     id: "extension-overview",
@@ -212,10 +203,10 @@ export const SEARCH_INDEX: SearchIndexItem[] = [
   {
     id: "faq-smartscreen",
     pageId: "troubleshooting",
-    title: "GYIK: SmartScreen / Play Protect figyelmeztetés",
+    title: "GYIK: SmartScreen figyelmeztetés",
     category: "Kezdés / Gyakori kérdések",
-    description: "Nyílt forráskódú projekt független aláírás nélkül. Futtatás mindenképpen lépések.",
-    keywords: ["smartscreen", "defender", "play protect", "vírus", "tanúsítvány", "futtatás mindenképpen"]
+    description: "Nyílt forráskódú projekt független aláírás nélkül. Futtatás mindenképpen lépések és SHA256 ellenőrzés.",
+    keywords: ["smartscreen", "defender", "vírus", "tanúsítvány", "futtatás mindenképpen", "sha256"]
   },
   {
     id: "faq-login",

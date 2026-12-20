@@ -432,7 +432,7 @@ pala dash
             <div className="p-3.5 rounded-xl bg-sidebar border border-border">
               <code className="text-primary font-mono font-bold">app/</code>
               <p className="text-muted mt-1">
-                Material Design 3 Flutter alkalmazás Androidra, iPhone-ra (kísérleti), Windowsra, Linuxra és macOS-re (<code className="font-mono">package:pala</code>).
+                Material Design 3 Flutter alkalmazás Androidra, iPhone-ra, Windowsra, Linuxra és macOS-re (<code className="font-mono">package:pala</code>). Már nem karbantartott, és a kiadások sem tartalmazzák; a forráskód marad, ha valaki maga szeretné lefordítani.
               </p>
             </div>
             <div className="p-3.5 rounded-xl bg-sidebar border border-border">

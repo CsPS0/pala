@@ -7,7 +7,8 @@ set -e
 #   Interaktiv: curl -fsSL https://raw.githubusercontent.com/CsPS0/pala/main/install.sh | bash
 #   Flagek:     curl -fsSL https://raw.githubusercontent.com/CsPS0/pala/main/install.sh | bash -s -- --all
 #               curl -fsSL https://raw.githubusercontent.com/CsPS0/pala/main/install.sh | bash -s -- --cli
-#               curl -fsSL https://raw.githubusercontent.com/CsPS0/pala/main/install.sh | bash -s -- --desktop
+#   Az asztali alkalmazas (app/) mar nem kap kiadast, ezert ez a telepito
+#   csak a terminalos alkalmazast telepiti.
 # =====================================================================
 
 REPO="CsPS0/pala"
@@ -52,45 +53,26 @@ verify_download() {
 }
 
 # Default component selections
-INSTALL_DESKTOP=1
 INSTALL_CLI=1
 DO_ADD_TO_PATH=1
-DO_START_MENU=1
-DO_DESKTOP_ICON=0
 CUSTOM_FLAGS=0
 
 # Parse CLI flags
 for arg in "$@"; do
     case $arg in
-        --all)
-            INSTALL_DESKTOP=1
+        --all|--cli|--tui)
             INSTALL_CLI=1
             DO_ADD_TO_PATH=1
-            DO_START_MENU=1
-            DO_DESKTOP_ICON=1
-            CUSTOM_FLAGS=1
-            shift
-            ;;
-        --cli|--tui)
-            INSTALL_DESKTOP=0
-            INSTALL_CLI=1
-            DO_ADD_TO_PATH=1
-            DO_START_MENU=0
-            DO_DESKTOP_ICON=0
             CUSTOM_FLAGS=1
             shift
             ;;
         --desktop|--gui)
-            INSTALL_DESKTOP=1
-            INSTALL_CLI=0
-            DO_ADD_TO_PATH=0
-            DO_START_MENU=1
-            DO_DESKTOP_ICON=0
-            CUSTOM_FLAGS=1
-            shift
+            echo "Az asztali alkalmazas mar nem kap kiadast, ezert nem telepitheto innen."
+            echo "A forraskodja az app/ mappaban van: https://github.com/$REPO"
+            exit 1
             ;;
         --help|-h)
-            echo "Hasznalat: install.sh [--all | --cli | --desktop]"
+            echo "Hasznalat: install.sh [--all | --cli]"
             exit 0
             ;;
     esac
@@ -103,13 +85,10 @@ echo "============================================================="
 # Interactive terminal checkbox wizard if running in an interactive terminal without flags
 if [ "$CUSTOM_FLAGS" -eq 0 ] && [ -t 0 ]; then
     labels=(
-        "Pala Desktop (Grafikus Flutter asztali alkalmazas)"
         "Pala CLI / TUI (Terminalos parancssori kliens)"
         "Hozzaadas a PATH kornyezeti valtozohoz"
-        "Start menu / Alkalmazasindito bejegyzes letrehozasa"
-        "Asztali parancsikon letrehozasa"
     )
-    selected=(1 1 1 1 0)
+    selected=(1 1)
     cursor=0
     count=${#labels[@]}
 
@@ -175,14 +154,11 @@ if [ "$CUSTOM_FLAGS" -eq 0 ] && [ -t 0 ]; then
     cleanup_menu
     trap - EXIT INT TERM
 
-    INSTALL_DESKTOP=${selected[0]}
-    INSTALL_CLI=${selected[1]}
-    DO_ADD_TO_PATH=${selected[2]}
-    DO_START_MENU=${selected[3]}
-    DO_DESKTOP_ICON=${selected[4]}
+    INSTALL_CLI=${selected[0]}
+    DO_ADD_TO_PATH=${selected[1]}
 fi
 
-if [ "$INSTALL_DESKTOP" -eq 0 ] && [ "$INSTALL_CLI" -eq 0 ]; then
+if [ "$INSTALL_CLI" -eq 0 ]; then
     echo "Nem valasztottal ki egyetlen komponenst sem a telepiteshez. Kilepes."
     exit 0
 fi
@@ -214,96 +190,7 @@ add_to_shell_path() {
     fi
 }
 
-# 1. Desktop Installation
-if [ "$INSTALL_DESKTOP" -eq 1 ]; then
-    echo "[+] Pala Desktop telepitese..."
-    if [ "$OS" = "Linux" ]; then
-        DESKTOP_INSTALL_DIR="$HOME/.local/share/pala"
-        mkdir -p "$DESKTOP_INSTALL_DIR"
-        APPIMAGE_PATH="$DESKTOP_INSTALL_DIR/Pala.AppImage"
-        
-        APPIMAGE_URL="https://github.com/$REPO/releases/latest/download/Pala-x86_64.AppImage"
-        echo "    Letoltes: $APPIMAGE_URL"
-        if curl -fsSL -o "$APPIMAGE_PATH" "$APPIMAGE_URL" && verify_download "$APPIMAGE_PATH" "Pala-x86_64.AppImage"; then
-            chmod +x "$APPIMAGE_PATH"
-            ln -sf "$APPIMAGE_PATH" "$USER_BIN/pala-desktop"
-            echo "    [OK] Pala AppImage telepitve ide: $APPIMAGE_PATH"
-        else
-            echo "    [HIBA] Az AppImage letoltese vagy ellenorzese sikertelen."
-            rm -f "$APPIMAGE_PATH"
-            FAILED=$((FAILED + 1))
-        fi
-
-        # Download icon
-        ICON_DIR="$HOME/.local/share/icons/hicolor/512x512/apps"
-        mkdir -p "$ICON_DIR"
-        curl -fsSL -o "$ICON_DIR/pala.png" "https://raw.githubusercontent.com/$REPO/main/assets/icons/pala_icon_512.png" 2>/dev/null || true
-
-        # Create Desktop launcher file
-        if [ "$DO_START_MENU" -eq 1 ]; then
-            APP_DIR="$HOME/.local/share/applications"
-            mkdir -p "$APP_DIR"
-            cat <<EOF > "$APP_DIR/pala.desktop"
-[Desktop Entry]
-Name=Pala Desktop
-Comment=Modern, nyilt forraskodu Kreta kliens
-Exec=$APPIMAGE_PATH
-Icon=pala
-Terminal=false
-Type=Application
-Categories=Education;Utility;
-StartupNotify=true
-EOF
-            chmod +x "$APP_DIR/pala.desktop"
-            echo "    [OK] Alkalmazasindito bejegyzes letrehozva: $APP_DIR/pala.desktop"
-            if command -v update-desktop-database >/dev/null 2>&1; then
-                update-desktop-database "$APP_DIR" >/dev/null 2>&1 || true
-            fi
-        fi
-
-        if [ "$DO_DESKTOP_ICON" -eq 1 ] && [ -d "$HOME/Desktop" ]; then
-            cp "$APP_DIR/pala.desktop" "$HOME/Desktop/pala.desktop" 2>/dev/null || true
-            chmod +x "$HOME/Desktop/pala.desktop" 2>/dev/null || true
-            echo "    [OK] Asztali parancsikon letrehozva: $HOME/Desktop/pala.desktop"
-        fi
-
-    elif [ "$OS" = "Darwin" ]; then
-        DMG_URL="https://github.com/$REPO/releases/latest/download/Pala-macOS.dmg"
-        TMP_DMG_DIR="$(mktemp -d)"
-        TMP_DMG="$TMP_DMG_DIR/Pala-macOS.dmg"
-        echo "    Letoltes: $DMG_URL"
-        if curl -fsSL -o "$TMP_DMG" "$DMG_URL" && verify_download "$TMP_DMG" "Pala-macOS.dmg"; then
-            MOUNT_DIR=$(mktemp -d)
-            hdiutil attach "$TMP_DMG" -mountpoint "$MOUNT_DIR" -nobrowse -quiet
-            if [ -d "$MOUNT_DIR/Pala.app" ]; then
-                DEST_APP="/Applications/Pala.app"
-                if [ ! -w "/Applications" ]; then
-                    DEST_APP="$HOME/Applications/Pala.app"
-                    mkdir -p "$HOME/Applications"
-                fi
-                rm -rf "$DEST_APP"
-                cp -R "$MOUNT_DIR/Pala.app" "$DEST_APP"
-                echo "    [OK] Pala.app sikeresen telepitve ide: $DEST_APP"
-
-                if [ "$DO_DESKTOP_ICON" -eq 1 ] && [ -d "$HOME/Desktop" ]; then
-                    ln -sf "$DEST_APP" "$HOME/Desktop/Pala.app"
-                    echo "    [OK] Asztali parancsikon letrehozva: $HOME/Desktop/Pala.app"
-                fi
-            else
-                echo "    [HIBA] A DMG nem tartalmazza a Pala.app-ot."
-                FAILED=$((FAILED + 1))
-            fi
-            hdiutil detach "$MOUNT_DIR" -quiet 2>/dev/null || true
-            rm -rf "$MOUNT_DIR" "$TMP_DMG_DIR"
-        else
-            echo "    [HIBA] A macOS DMG letoltese vagy ellenorzese sikertelen."
-            rm -rf "$TMP_DMG_DIR"
-            FAILED=$((FAILED + 1))
-        fi
-    fi
-fi
-
-# 2. CLI Installation
+# CLI Installation
 if [ "$INSTALL_CLI" -eq 1 ]; then
     echo "[+] Pala CLI / TUI telepitese..."
     if [ "$OS" = "Linux" ]; then
@@ -346,13 +233,5 @@ echo " A telepites es beallitas sikeresen befejezodott!"
 echo " Inditas: "
 if [ "$INSTALL_CLI" -eq 1 ]; then
     echo "   - Terminalban:       pala"
-fi
-if [ "$INSTALL_DESKTOP" -eq 1 ]; then
-    if [ "$OS" = "Linux" ]; then
-        echo "   - Alkalmazasbol:    Pala Desktop"
-        echo "   - Parancssorbol:     pala-desktop"
-    else
-        echo "   - Alkalmazasbol:    /Applications/Pala.app"
-    fi
 fi
 echo "============================================================="

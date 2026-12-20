@@ -26,8 +26,8 @@ export function Footer() {
             </div>
           </div>
           <p className="text-xs text-muted leading-relaxed max-w-sm">
-            Gyors, közvetlen és reklámmentes Kréta kliens Androidra, Windowsra, macOS-re, Linuxra,
-            böngészőbővítményként és terminálban (TUI).
+            Gyors, közvetlen és reklámmentes Kréta kliens böngészőbővítményként és terminálban (TUI)
+            Windowsra, macOS-re, Linuxra és Androidra (Termux).
           </p>
           <div className="flex items-center gap-2 text-[11px] font-mono text-muted">
             <span className="px-2 py-0.5 rounded bg-card border border-border">MIT Licenc</span>
@@ -77,11 +77,6 @@ export function Footer() {
               </Link>
             </li>
             <li>
-              <Link href="/docs?page=desktop" className="hover:text-primary transition-colors">
-                Flutter App (Mobil & Asztali)
-              </Link>
-            </li>
-            <li>
               <Link href="/docs?page=extension" className="hover:text-primary transition-colors">
                 Böngésző Bővítmény (Chrome / Firefox)
               </Link>
@@ -89,6 +84,11 @@ export function Footer() {
             <li>
               <Link href="/docs?page=tui" className="hover:text-primary transition-colors">
                 Pala TUI (Terminál)
+              </Link>
+            </li>
+            <li>
+              <Link href="/docs?page=desktop" className="hover:text-primary transition-colors">
+                Flutter App (nem karbantartott)
               </Link>
             </li>
           </ul>

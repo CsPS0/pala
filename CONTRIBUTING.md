@@ -23,7 +23,10 @@ Ha kóddal szeretnél hozzájárulni a projekthez:
 4. Készítsd el a fejlesztést a meglévő kódolási konvenciók betartásával.
 5. Futtasd le a módosított részek ellenőrzéseit (elemzés, tesztek, build). Hogy melyik részhez melyik parancs tartozik, azt a [fejlesztői dokumentáció](docs/DEV.md#ellenőrzés-commit-előtt) táblázata mutatja. Ha lehet, próbáld ki a működést is, például a `dart run bin/pala.dart --demo` paranccsal, bejelentkezés nélkül.
 6. Küldj egy Pull Requestet az eredeti repository felé.
-   - *Megjegyzés: a pull requesteken a CI ugyanezeket az ellenőrzéseket futtatja le. A kiadási csomagokat (telepítők, APK, IPA, Scoop, Homebrew, AUR) a kiadáskor a GitHub Actions készíti el, ezekkel nem kell foglalkoznod.*
+   - *Megjegyzés: a pull requesteken a CI ugyanezeket az ellenőrzéseket futtatja le. A kiadási csomagokat (terminálos binárisok, kiterjesztés, Scoop, Homebrew, AUR) a kiadáskor a GitHub Actions készíti el, ezekkel nem kell foglalkoznod.*
+
+### Melyik kliens kap figyelmet?
+A böngésző-kiterjesztés az elsődleges, utána a terminálos alkalmazás (TUI) következik. A mobil- és asztali alkalmazás (`app/`) nem karbantartott: a CI nem ellenőrzi, és a kiadások nem tartalmazzák. Javító pull requestet ehhez is szívesen fogadunk, de új funkciókat nem fejlesztünk bele.
 
 ## Kódolási Szabályok
 - Nyelvhasználat: Az alkalmazás felhasználói felülete magyar nyelvű, a forráskód (változók, függvények, kommentek) azonban szigorúan angol nyelvű kell maradjon.

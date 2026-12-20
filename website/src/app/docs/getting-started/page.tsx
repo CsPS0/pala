@@ -4,7 +4,7 @@ import { DocsView } from "../page";
 export const metadata: Metadata = {
   title: "Kezdő lépések",
   description:
-    "A Pala telepítése Windowsra, macOS-re, Linuxra, Androidra és böngészőbe, az első bejelentkezés és a gyorsbillentyűk.",
+    "A Pala böngészőbővítményének és terminálos változatának telepítése, az első bejelentkezés és a gyorsbillentyűk.",
   alternates: {
     canonical: "/docs/getting-started",
   },

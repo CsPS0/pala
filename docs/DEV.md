@@ -9,7 +9,7 @@ A Pala egy közös Dart magra épülő több kliensből áll:
 | Mappa | Tartalom |
 | :--- | :--- |
 | `lib/`, `bin/` | Közös mag (API, modellek, állapot) és a terminálos alkalmazás (TUI). Tiszta Dart, Flutter nélkül, így gyorsan AOT-fordítható natív binárissá. |
-| `app/` | Flutter asztali és mobil alkalmazás (`pala --desktop`): Windows, macOS, Linux, Android, és kísérletként iOS. A `lib/`-et a `package:pala` függőségen keresztül használja. |
+| `app/` | Flutter asztali és mobil alkalmazás (`pala --desktop`): Windows, macOS, Linux, Android, és kísérletként iOS. A `lib/`-et a `package:pala` függőségen keresztül használja. Nem karbantartott: a CI nem ellenőrzi, a kiadások nem tartalmazzák, csak forráskódból fordítható. |
 | `extension/` | Manifest V3 böngésző-kiterjesztés (Chrome, Brave, Edge), sima JavaScript, build lépés nélkül. |
 | `website/` | Next.js weboldal ([pala-app.hu](https://pala-app.hu)), statikus exporttal, Vercelen. A kiadási adatokat a build kéri le a GitHubtól. Részletek: [website/README.md](../website/README.md). |
 
@@ -77,12 +77,12 @@ Minden kliens (TUI, asztali és mobil app, kiterjesztés, helyi webes felület) 
 
 ## Ellenőrzés commit előtt
 
-A CI a Dart és Flutter ellenőrzéseket minden `main`-re történő pushnál és pull requestnél lefuttatja, és bármilyen hibánál elbukik. A megváltoztatott részekre futtasd le helyben is:
+A CI a Dart, a kiterjesztés és a weboldal ellenőrzéseit minden `main`-re történő pushnál és pull requestnél lefuttatja, és bármilyen hibánál elbukik. A megváltoztatott részekre futtasd le helyben is:
 
 | Változás helye | Parancs |
 | :--- | :--- |
 | `lib/`, `bin/`, `test/` | `dart analyze --fatal-infos` és `dart test` a repó gyökerében. A sima `dart analyze` nem elég: a CI az info szintű jelzéseket is hibának veszi. |
-| `app/` | `flutter analyze` és `flutter test` az `app/` mappában. |
+| `app/` | `flutter analyze` és `flutter test` az `app/` mappában. A CI ezt már nem futtatja, és a `lib/` változásai is eltörhetik az alkalmazást. |
 | `extension/` | `node --check <fájl>` minden módosított JS fájlra, és `node --test extension/test/*.test.mjs` a repó gyökerében (függőség nélkül fut). |
 | `website/` | `bun run lint`, `bun run build` és `node scripts/check-contrast.mjs` a `website/` mappában (vagy npm-mel). |
 | `fixtures/rules/` | Mindkét tesztsor: `dart test test/rules_test.dart` és `node --test extension/test/*.test.mjs`. |
@@ -94,12 +94,12 @@ Gyors kézi próba: `dart run bin/pala.dart --demo` bejelentkezés és hálózat
 A weboldal nyitóoldalán látható képek (`website/public/previews/*.webp`) a valódi alkalmazásokról készülnek, demó módban. Ha valamelyik kliens felülete megváltozik, készítsd el őket újra:
 
 ```bash
-cd app && flutter test test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEWS=true && cd ..
 node scripts/previews/capture_extension.mjs
 python scripts/previews/to_webp.py
 ```
 
-- Az első parancs az asztali és a telefonos nézetet rögzíti (sötét és világos téma), a második a bővítmény felugró ablakát egy Chromium-alapú böngészővel (Edge, Chrome vagy Brave), a harmadik WebP-be alakítja és átméretezi a képeket.
+- Az első parancs a bővítmény felugró ablakát rögzíti egy Chromium-alapú böngészővel (Edge, Chrome vagy Brave), sötét és világos témában, a második WebP-be alakítja és átméretezi a képeket.
+- A nyitóoldal már csak a bővítmény képeit mutatja. Az alkalmazás képeit (`desktop-*`, `phone-*`) a `cd app && flutter test test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEWS=true` készítené el.
 - A nyers PNG-k a `build/previews/` mappába kerülnek (gitignore alatt).
 - A képek mindig egy iskolai hétfő reggelt mutatnak (2026. november 9., 9:10, a 2. óra közben), bármikor készülnek: az alkalmazásban a `PalaClock`, a kiterjesztésben a `chrome_stub.js` `now=` beállítása rögzíti az időt.
 - A képek a futtatás napjának órarendjét mutatják: hétköznap, tanítási időben futtatva a vezérlőpult a következő órát jeleníti meg.
@@ -116,59 +116,49 @@ A Windows Feladatütemezőből háttérben indított példány (`--daemon`) lát
 
 ### GitHub Actions
 
-- **ci.yml**: minden `main`-re történő pushnál és pull requestnél négy feladat fut:
+- **ci.yml**: minden `main`-re történő pushnál és pull requestnél három feladat fut:
   - mag és TUI: `dart analyze --fatal-infos lib bin test` és `dart test`,
-  - alkalmazás: `flutter analyze` és `flutter test` az `app/` mappában,
   - kiterjesztés: `node --check` minden JS fájlra és `node --test extension/test/*.test.mjs`,
   - weboldal: `bun run lint`, `bun run build` és `node scripts/check-contrast.mjs`.
 - **release.yml**: egy GitHub Release közzétételekor (vagy kézi indításra) elkészíti és a kiadáshoz csatolja:
   - a terminálos binárisokat Windowsra, Linuxra és macOS-re (zip, `.deb` és `.tar.gz` csomagokkal),
-  - az asztali alkalmazást: Windows telepítő (`Pala-Setup.exe`), macOS DMG (`Pala-macOS.dmg`), Linux AppImage (`Pala-x86_64.AppImage`),
-  - az Android APK-kat (`pala-universal.apk` és architektúránként),
-  - az aláíratlan iOS alkalmazást (`Pala.ipa`),
   - a böngésző-kiterjesztés zip fájlját (`pala-extension.zip`),
   - a fentiek SHA-256 ellenőrzőösszegeit (`SHA256SUMS`),
   - az APT tárolót, frissíti a Scoop (`bucket/pala.json`) és Homebrew (`Formula/pala.rb`) manifesteket, majd stabil `v*` kiadásnál közzéteszi az AUR `pala-bin` csomagot.
 - **aur.yml**: csak kézi indításra, az AUR csomag újbóli közzétételéhez a `main` ágról.
 
-### iOS build
+A Flutter alkalmazás telepítői (`Pala-Setup.exe`, APK, `Pala.ipa`, DMG, AppImage) már nem készülnek el a kiadásokkal.
 
-Az iOS-build csak macOS-en (Xcode-dal) készíthető el, a kiadásban a `release.yml` macOS-futója végzi:
+### A mobil- és asztali alkalmazás saját fordítása
+
+Az `app/` alatti alkalmazás nem karbantartott. Az alábbi leírások annak szólnak, aki maga szeretné lefordítani; a működéséért nincs garancia.
+
+#### iOS build
+
+Az iOS-build csak macOS-en (Xcode-dal) készíthető el:
 
 ```bash
 cd app && flutter build ios --release --no-codesign
 ```
 
-Az eredmény (`build/ios/iphoneos/Runner.app`) egy `Payload/` mappába csomagolva, zipelve lesz `Pala.ipa`. Fizetős Apple fejlesztői fiók nincs: a felhasználók a saját ingyenes Apple ID-jükkel írják alá AltStore-ral vagy Sideloadlyval, ezért a telepítés 7 napig érvényes. Az iOS-változat kísérleti, valódi iPhone-on még ki kell próbálni (bejelentkezés, mentett munkamenet a kulcskarikában).
+Az eredmény (`build/ios/iphoneos/Runner.app`) egy `Payload/` mappába csomagolva, zipelve lesz `Pala.ipa`. Aláíratlan, így a saját ingyenes Apple ID-vel kell aláírni AltStore-ral vagy Sideloadlyval, és a telepítés 7 napig érvényes. Az iOS-változatot valódi iPhone-on soha nem próbálták ki.
 
-### Asztali build előfeltételek
+#### Asztali build előfeltételek
 
 A `flutter_secure_storage` miatt az asztali alkalmazás buildjéhez kell:
 
 - **Windows:** a Visual Studio (vagy Build Tools) „C++ ATL for latest build tools” összetevője (`Microsoft.VisualStudio.Component.VC.ATL`), különben a build `atlstr.h` hibával leáll.
 - **Linux:** a `libsecret-1-dev` csomag, futáskor pedig egy kulcstartó szolgáltatás (például GNOME Keyring vagy KWallet).
 
-### Android aláíró kulcs
+#### Android aláíró kulcs
 
-Az Android csak akkor telepít frissítést, ha az ugyanazzal a kulccsal van aláírva, mint a már telepített verzió. Ezért a kiadott APK-kat egy állandó kulcs írja alá, amelyet a `release.yml` a GitHub titkokból állít elő. Ha a titkok hiányoznak, az Android build hibával leáll, mert egy eldobható debug kulccsal aláírt APK nem frissíthető a következő kiadással. A build az aláírást is ellenőrzi.
+Az Android csak akkor telepít frissítést, ha az ugyanazzal a kulccsal van aláírva, mint a már telepített verzió, ezért saját buildhez érdemes egy állandó kulcsot létrehozni (és biztonságos helyen megőrizni):
 
-Egyszeri beállítás (a karbantartó végzi):
+```bash
+keytool -genkey -v -keystore pala-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias pala
+```
 
-1. Kulcs létrehozása (a jelszavakat és a fájlt biztonságos helyen, például jelszókezelőben kell megőrizni; ha elveszik, a meglévő telepítések többé nem frissíthetők):
-   ```bash
-   keytool -genkey -v -keystore pala-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias pala
-   ```
-2. A kulcsfájl base64 kódolása egyetlen sorba:
-   ```bash
-   base64 -w 0 pala-release.jks > pala-release.jks.b64
-   ```
-   Windows PowerShellben: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("pala-release.jks")) | Set-Content pala-release.jks.b64`
-3. A repó **Settings > Secrets and variables > Actions** oldalán négy titok felvétele:
-   - `ANDROID_KEYSTORE_BASE64`: a `pala-release.jks.b64` tartalma,
-   - `ANDROID_KEYSTORE_PASSWORD`: a kulcstár jelszava,
-   - `ANDROID_KEY_ALIAS`: `pala`,
-   - `ANDROID_KEY_PASSWORD`: a kulcs jelszava (alapértelmezésben megegyezik a kulcstár jelszavával).
-4. A `.b64` fájl törlése. A kulcsfájlt és a `key.properties` fájlt soha nem szabad commitolni (a `.gitignore` kizárja őket).
+A kulcsfájlt és a `key.properties` fájlt soha nem szabad commitolni (a `.gitignore` kizárja őket).
 
 Helyi aláírt buildhez az `app/android/key.properties` fájl kell:
 ```properties
@@ -178,5 +168,3 @@ keyAlias=pala
 keyPassword=...
 ```
 A `storeFile` az `app/android/app/` mappához képest relatív (vagy abszolút útvonal). Ha a fájl nincs meg, a `flutter build apk --release` a debug kulccsal ír alá.
-
-Az első, új kulccsal aláírt kiadásra váltáskor a korábbi (debug kulcsos) telepítést egyszer el kell távolítani; utána a frissítések már eltávolítás nélkül települnek.

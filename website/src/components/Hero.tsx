@@ -1,70 +1,18 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React from "react";
 import Image from "next/image";
-import { Download, ArrowDown } from "lucide-react";
-import { WindowsIcon, AppleIcon, AndroidIcon, LinuxIcon, GitHubIcon } from "./PlatformIcons";
-import { detectClientOS, type DetectedPlatform } from "@/lib/detectOS";
+import { ArrowDown } from "lucide-react";
+import { GitHubIcon } from "./PlatformIcons";
+import { CONCEPT_ICONS } from "@/lib/icons";
 import { useRelease } from "@/lib/useRelease";
 import { shownVersion } from "@/lib/ReleaseContext";
 import { HeroPreview } from "./HeroPreview";
 
-type PlatformKey = DetectedPlatform | "unknown";
-
-interface PlatformConfig {
-  /** Main button text. */
-  cta: string;
-  /** One plain sentence under the buttons; null hides the line. */
-  hint: string | null;
-  icon: React.ComponentType<{ size?: number; className?: string }>;
-}
-
-// Written for students and parents, not developers: what to download, in plain words.
-const PLATFORM_CONFIGS: Record<PlatformKey, PlatformConfig> = {
-  windows: {
-    cta: "Letöltés Windowsra",
-    hint: "Windowst használsz, ezért a számítógépes alkalmazást ajánljuk.",
-    icon: WindowsIcon,
-  },
-  macos: {
-    cta: "Letöltés Macre",
-    hint: "Macet használsz, ezért a számítógépes alkalmazást ajánljuk.",
-    icon: AppleIcon,
-  },
-  linux: {
-    cta: "Letöltés Linuxra",
-    hint: "Linuxot használsz, ezért a számítógépes alkalmazást ajánljuk.",
-    icon: LinuxIcon,
-  },
-  android: {
-    cta: "Letöltés Androidra",
-    hint: "Androidos telefont használsz, ezért a telefonos alkalmazást ajánljuk.",
-    icon: AndroidIcon,
-  },
-  ios: {
-    cta: "Telepítés iPhone-ra",
-    hint: "iPhone-ra egy ingyenes programmal és egy számítógéppel teheted fel (kísérleti).",
-    icon: AppleIcon,
-  },
-  unknown: {
-    cta: "Letöltés",
-    hint: null,
-    icon: Download,
-  },
-};
-
 export function Hero() {
-  const [detectedPlatform, setDetectedPlatform] = useState<PlatformKey>("unknown");
   const release = useRelease();
-
-  useEffect(() => {
-    const os = detectClientOS();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDetectedPlatform(os);
-  }, []);
-
-  const config = PLATFORM_CONFIGS[detectedPlatform] || PLATFORM_CONFIGS.unknown;
-  const IconComp = config.icon;
+  // The browser extension is the main client on every platform.
+  const IconComp = CONCEPT_ICONS.extension;
   const version = shownVersion(release);
 
   return (
@@ -91,8 +39,8 @@ export function Hero() {
       </h1>
 
       <p className="text-base sm:text-lg text-muted max-w-2xl mx-auto leading-relaxed mb-7 sm:mb-9">
-        Jegyeid, órarended, hiányzásaid és üzeneteid egy helyen: telefonon, számítógépen vagy a
-        böngészőben. Ingyenes, reklám nélküli, és az adataid a saját eszközödön maradnak.
+        Jegyeid, órarended, hiányzásaid és üzeneteid egy helyen: a böngészőben vagy a
+        terminálban. Ingyenes, reklám nélküli, és az adataid a saját eszközödön maradnak.
       </p>
 
       {/* One primary action, one friendly secondary */}
@@ -102,7 +50,7 @@ export function Hero() {
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-primary-fill hover:bg-primary-fill-hover text-on-primary font-extrabold text-base px-7 sm:px-8 py-3.5 rounded-2xl transition-all"
         >
           <IconComp size={18} className="shrink-0" />
-          <span>{config.cta}</span>
+          <span>Bővítmény letöltése</span>
         </a>
 
         <a
@@ -113,8 +61,6 @@ export function Hero() {
           <span>Hogyan működik?</span>
         </a>
       </div>
-
-      {config.hint && <p className="text-sm text-muted mb-2 px-2">{config.hint}</p>}
 
       {/* Small trust line instead of jargon in the headline */}
       <p className="text-xs sm:text-sm text-muted mb-8 px-2">

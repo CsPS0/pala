@@ -4,9 +4,10 @@
 #   Interaktiv: irm https://raw.githubusercontent.com/CsPS0/pala/main/install.ps1 | iex
 #   Flagek:     .\install.ps1 -All
 #               .\install.ps1 -Cli
-#               .\install.ps1 -Desktop
 #               .\install.ps1 -Uninstall
 #               .\install.ps1 -Desktop -Cli -FromLocalBuild   (sajat build masolasa a repobol)
+#   Az asztali alkalmazas (app/) mar nem kap kiadast, csak sajat buildbol
+#   telepitheto: -Desktop -FromLocalBuild.
 # =====================================================================
 
 param(
@@ -213,7 +214,6 @@ $DoStartMenu = $true
 $DoDesktopIcon = $false
 
 if ($All) {
-    $InstallDesktop = $true
     $InstallCli = $true
     $DoAddToPath = $true
     $DoStartMenu = $true
@@ -228,7 +228,6 @@ if ($All) {
     $DoAddToPath = $false
 } else {
     $wizardItems = [System.Collections.Generic.List[PSObject]]::new()
-    $wizardItems.Add([PSCustomObject]@{ Id='desktop'; Label='Pala Desktop (Grafikus Flutter asztali alkalmazas)'; Selected=$true })
     $wizardItems.Add([PSCustomObject]@{ Id='cli';     Label='Pala CLI / TUI (Terminalos parancssori kliens)';       Selected=$true })
     $wizardItems.Add([PSCustomObject]@{ Id='path';    Label='Hozzaadas a PATH kornyezeti valtozohoz';             Selected=$true })
     $wizardItems.Add([PSCustomObject]@{ Id='start';   Label='Start menu parancsikon letrehozasa';                 Selected=$true })
@@ -236,7 +235,6 @@ if ($All) {
 
     Show-CheckboxWizard -Title "Pala Telepito Varazslo — Komponensek kivalasztasa" -Items $wizardItems
 
-    $InstallDesktop = ($wizardItems | Where-Object { $_.Id -eq 'desktop' }).Selected
     $InstallCli     = ($wizardItems | Where-Object { $_.Id -eq 'cli' }).Selected
     $DoAddToPath    = ($wizardItems | Where-Object { $_.Id -eq 'path' }).Selected
     $DoStartMenu    = ($wizardItems | Where-Object { $_.Id -eq 'start' }).Selected
@@ -317,33 +315,11 @@ if ($InstallDesktop) {
         Copy-Item -Path "$ReleaseDir\*" -Destination $DesktopDir -Recurse -Force
         Write-Host "    [OK] Helyi asztali alkalmazas masolva ide: $DesktopDir" -ForegroundColor Green
     } else {
-        $SetupUrl = if ($Version -eq "latest") {
-            "https://github.com/$Repo/releases/latest/download/Pala-Setup.exe"
-        } else {
-            "https://github.com/$Repo/releases/download/$Version/Pala-Setup.exe"
-        }
-        $TempSetup = Join-Path $env:TEMP "Pala-Setup.exe"
-        Write-Host "    Letoltes: $SetupUrl" -ForegroundColor DarkGray
-        try {
-            Invoke-WebRequest -Uri $SetupUrl -OutFile $TempSetup -TimeoutSec 120
-            if (-not (Test-Download $TempSetup "Pala-Setup.exe")) {
-                $Failed++
-            } else {
-                Write-Host "    [+] Asztali alkalmazas telepitese a hatterben..." -ForegroundColor Yellow
-                $proc = Start-Process -FilePath $TempSetup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
-                if ($proc.ExitCode -eq 0) {
-                    Write-Host "    [OK] Pala Desktop sikeresen telepitve!" -ForegroundColor Green
-                } else {
-                    Write-Host "    [HIBA] A telepito kilepesi kodja: $($proc.ExitCode)" -ForegroundColor Red
-                    $Failed++
-                }
-            }
-        } catch {
-            Write-Host "    [HIBA] A Pala-Setup.exe letoltese sikertelen: $_" -ForegroundColor Red
-            $Failed++
-        } finally {
-            if (Test-Path $TempSetup) { Remove-Item $TempSetup -Force -ErrorAction SilentlyContinue }
-        }
+        # The desktop app is no longer maintained and releases no longer ship
+        # Pala-Setup.exe, so it can only be installed from a local build.
+        Write-Host "    [!] Az asztali alkalmazas mar nem kap kiadast, igy nem toltheto le." -ForegroundColor Yellow
+        Write-Host "    Epitsd meg az app/ mappabol (flutter build windows), majd futtasd:" -ForegroundColor Yellow
+        Write-Host "    .\install.ps1 -Desktop -FromLocalBuild" -ForegroundColor Yellow
     }
 }
 
@@ -443,7 +419,7 @@ Write-Host " Inditas: " -ForegroundColor White
 if ($InstallCli) {
     Write-Host "   - Terminalban:       pala" -ForegroundColor Cyan
 }
-if ($InstallDesktop) {
+if ($InstallDesktop -and (Test-Path $InstalledDesktopExe)) {
     Write-Host "   - Start menubol:     Pala Desktop" -ForegroundColor Cyan
 }
 Write-Host " Eltavolitas barmikor:   $UninstallScript" -ForegroundColor DarkGray

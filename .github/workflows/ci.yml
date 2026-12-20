@@ -19,21 +19,6 @@ jobs:
       - run: dart analyze --fatal-infos lib bin test
       - run: dart test
 
-  desktop-app:
-    name: Desktop app (flutter analyze + test)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-      - run: flutter pub get
-        working-directory: app
-      - run: flutter analyze
-        working-directory: app
-      - run: flutter test
-        working-directory: app
-
   extension:
     name: Extension (syntax + tests)
     runs-on: ubuntu-latest

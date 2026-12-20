@@ -10,27 +10,26 @@ import { useRelease } from "@/lib/useRelease";
 import { shownVersion } from "@/lib/ReleaseContext";
 
 type DesktopOS = "windows" | "macos" | "linux";
-type CardId = "desktop" | "phone" | "extension";
+type CardId = "extension" | "terminal";
 
 export function PlatformDownloadGrid() {
   const release = useRelease();
   const [desktopOS, setDesktopOS] = useState<DesktopOS>("windows");
-  const [recommended, setRecommended] = useState<CardId>("desktop");
-  const [isIPhone, setIsIPhone] = useState(false);
+  // The extension is the main client, so it is always the recommended card.
+  const recommended: CardId = "extension";
 
   useEffect(() => {
     const os = detectClientOS();
     /* eslint-disable react-hooks/set-state-in-effect */
     if (os === "macos" || os === "linux") setDesktopOS(os);
-    if (os === "android" || os === "ios") setRecommended("phone");
-    if (os === "ios") setIsIPhone(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
+  // Terminal app (TUI) packages; the Flutter desktop and mobile app is no longer released.
   const desktop: Record<DesktopOS, { name: string; label: string; href: string; Icon: typeof WindowsIcon }> = {
-    windows: { name: "Windows", label: "Letöltés Windowsra", href: release.assets.windowsExe, Icon: WindowsIcon },
-    macos: { name: "Mac", label: "Letöltés Macre", href: release.assets.macDmg, Icon: AppleIcon },
-    linux: { name: "Linux", label: "Letöltés Linuxra", href: release.assets.linuxAppImage, Icon: LinuxIcon },
+    windows: { name: "Windows", label: "Letöltés Windowsra", href: release.assets.windowsZip, Icon: WindowsIcon },
+    macos: { name: "Mac", label: "Letöltés Macre", href: release.assets.macZip, Icon: AppleIcon },
+    linux: { name: "Linux", label: "Letöltés Linuxra", href: release.assets.linuxTar, Icon: LinuxIcon },
   };
   const current = desktop[desktopOS];
   const others = (Object.keys(desktop) as DesktopOS[]).filter((os) => os !== desktopOS);
@@ -43,54 +42,6 @@ export function PlatformDownloadGrid() {
     action: { label: string; href: string };
     extra: React.ReactNode;
   }[] = [
-    {
-      id: "desktop",
-      title: "Számítógépre",
-      Icon: CONCEPT_ICONS.desktop,
-      text: "Windowsra, Macre és Linuxra. Töltsd le, indítsd el, és kövesd a telepítő lépéseit.",
-      action: { label: current.label, href: current.href },
-      extra: (
-        <span>
-          Másik gépre:{" "}
-          {others.map((os, i) => (
-            <React.Fragment key={os}>
-              {i > 0 && " · "}
-              <a href={desktop[os].href} target="_blank" rel="noopener noreferrer" className="text-fg font-bold hover:underline">
-                {desktop[os].name}
-              </a>
-            </React.Fragment>
-          ))}
-        </span>
-      ),
-    },
-    {
-      id: "phone",
-      title: "Telefonra",
-      Icon: CONCEPT_ICONS.phone,
-      // iPhone has no one-tap install: it is sideloaded with a computer, so it gets the guide.
-      text: isIPhone
-        ? "iPhone-ra egy ingyenes programmal és egy számítógéppel teheted fel. Az útmutató lépésről lépésre végigvezet."
-        : "Androidos telefonra. Nyisd meg a letöltött fájlt a telefonon, és engedélyezd a telepítést, ha a telefon rákérdez.",
-      action: isIPhone
-        ? { label: "Útmutató iPhone-ra", href: "/docs#inst-ios" }
-        : { label: "Letöltés Androidra", href: release.assets.androidUniversal },
-      extra: isIPhone ? (
-        <span>
-          Androidra:{" "}
-          <a href={release.assets.androidUniversal} className="text-fg font-bold hover:underline">
-            letöltés
-          </a>
-        </span>
-      ) : (
-        <span>
-          iPhone-ra:{" "}
-          <Link href="/docs#inst-ios" className="text-fg font-bold hover:underline">
-            telepítési útmutató
-          </Link>{" "}
-          (kísérleti)
-        </span>
-      ),
-    },
     {
       id: "extension",
       title: "Böngészőbe",
@@ -111,6 +62,30 @@ export function PlatformDownloadGrid() {
         </ol>
       ),
     },
+    {
+      id: "terminal",
+      title: "Terminálba",
+      Icon: CONCEPT_ICONS.terminal,
+      text: "Parancssori változat Windowsra, Macre és Linuxra, Androidon pedig Termuxban. Csomagold ki, és indítsd el a pala parancsot.",
+      action: { label: current.label, href: current.href },
+      extra: (
+        <span>
+          Másik gépre:{" "}
+          {others.map((os, i) => (
+            <React.Fragment key={os}>
+              {i > 0 && " · "}
+              <a href={desktop[os].href} target="_blank" rel="noopener noreferrer" className="text-fg font-bold hover:underline">
+                {desktop[os].name}
+              </a>
+            </React.Fragment>
+          ))}
+          {" · "}
+          <Link href="/docs?page=installation" className="text-fg font-bold hover:underline">
+            csomagkezelők
+          </Link>
+        </span>
+      ),
+    },
   ];
 
   return (
@@ -125,12 +100,12 @@ export function PlatformDownloadGrid() {
           Letöltés
         </h2>
         <p className="text-base text-muted leading-relaxed">
-          Válaszd ki, hol szeretnéd használni. Mindegyik ingyenes, és ugyanazt tudja.
+          Böngészőbe vagy terminálba, mindkettő ingyenes.
           {shownVersion(release) && <> Legfrissebb kiadás: {shownVersion(release)}.</>}
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {cards.map((card) => {
           const isRecommended = card.id === recommended;
           return (
@@ -177,8 +152,20 @@ export function PlatformDownloadGrid() {
         </summary>
         <div className="mt-3 text-sm text-muted leading-relaxed space-y-2">
           <p>
-            Parancssori változat (TUI), csomagkezelők (Scoop, Homebrew, AUR, .deb), ZIP és tar.gz csomagok, valamint
-            minden korábbi kiadás és az ellenőrző összegek (SHA256SUMS).
+            Csomagkezelők (Scoop, Homebrew, AUR, .deb), ZIP és tar.gz csomagok, valamint minden korábbi kiadás és az
+            ellenőrző összegek (SHA256SUMS).
+          </p>
+          <p>
+            A mobil- és asztali alkalmazás már nem kap fejlesztést és kiadást. A forráskódja megmaradt a repó{" "}
+            <a
+              href="https://github.com/CsPS0/pala/tree/main/app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-fg hover:underline"
+            >
+              app/ mappájában
+            </a>
+            , ha valaki maga szeretné lefordítani.
           </p>
           <div className="flex flex-wrap gap-x-5 gap-y-1">
             <Link href="/docs?page=installation" className="inline-flex items-center gap-1.5 font-bold text-fg hover:underline">

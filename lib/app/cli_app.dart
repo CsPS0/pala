@@ -561,116 +561,6 @@ class PalaApp {
     return null;
   }
 
-  Future<bool> _downloadFile(String url, File destination) async {
-    try {
-      final client = http.Client();
-      try {
-        final request = http.Request('GET', Uri.parse(url));
-        request.followRedirects = true;
-        request.maxRedirects = 10;
-        final response = await client.send(request);
-        if (response.statusCode == 200) {
-          final sink = destination.openWrite();
-          await response.stream.pipe(sink);
-          await sink.close();
-          if (destination.existsSync() && destination.lengthSync() > 1000) {
-            return true;
-          }
-        }
-      } finally {
-        client.close();
-      }
-    } catch (e) {
-      PalaLogger.debug('Download error via http: $e');
-    }
-
-    try {
-      if (Platform.isWindows) {
-        final res = await Process.run('powershell', [
-          '-NoProfile',
-          '-Command',
-          'Invoke-WebRequest -Uri "$url" -OutFile "${destination.path}" -MaximumRedirection 10'
-        ]);
-        if (res.exitCode == 0 && destination.existsSync() && destination.lengthSync() > 1000) {
-          return true;
-        }
-      } else {
-        final res = await Process.run('curl', ['-fsSL', '-o', destination.path, url]);
-        if (res.exitCode == 0 && destination.existsSync() && destination.lengthSync() > 1000) {
-          return true;
-        }
-      }
-    } catch (e) {
-      PalaLogger.debug('Download fallback error: $e');
-    }
-    return false;
-  }
-
-  Future<bool> installDesktopApp() async {
-    print('\x1B[33m[+] Pala Desktop letöltése és telepítése...\x1B[0m');
-    if (Platform.isWindows) {
-      final tempDir = Directory.systemTemp.path;
-      final tempSetup = File('$tempDir\\Pala-Setup.exe');
-      const setupUrl = 'https://github.com/CsPS0/pala/releases/latest/download/Pala-Setup.exe';
-      print('    Letöltés: $setupUrl');
-      final success = await _downloadFile(setupUrl, tempSetup);
-      if (success) {
-        print('    [+] Háttérbeli telepítés indítása...');
-        final res = await Process.run(tempSetup.path, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']);
-        if (res.exitCode == 0) {
-          print('\x1B[32m    [OK] Pala Desktop sikeresen telepítve!\x1B[0m');
-          try { if (tempSetup.existsSync()) tempSetup.deleteSync(); } catch (_) {}
-          return true;
-        } else {
-          print('\x1B[33m    [!] A telepítő kilépési kódja: ${res.exitCode}\x1B[0m');
-        }
-        try { if (tempSetup.existsSync()) tempSetup.deleteSync(); } catch (_) {}
-      } else {
-        print('\x1B[31m    [!] A Pala-Setup.exe letöltése sikertelen.\x1B[0m');
-      }
-    } else if (Platform.isLinux) {
-      final home = Platform.environment['HOME'] ?? '';
-      final appDir = Directory('$home/.local/share/pala');
-      if (!appDir.existsSync()) appDir.createSync(recursive: true);
-      final appImageFile = File('${appDir.path}/Pala.AppImage');
-      const url = 'https://github.com/CsPS0/pala/releases/latest/download/Pala-x86_64.AppImage';
-      print('    Letöltés: $url');
-      final success = await _downloadFile(url, appImageFile);
-      if (success) {
-        Process.runSync('chmod', ['+x', appImageFile.path]);
-        final binDir = Directory('$home/.local/bin');
-        if (!binDir.existsSync()) binDir.createSync(recursive: true);
-        Process.runSync('ln', ['-sf', appImageFile.path, '${binDir.path}/pala-desktop']);
-        print('\x1B[32m    [OK] Pala AppImage sikeresen telepítve: ${appImageFile.path}\x1B[0m');
-        return true;
-      } else {
-        print('\x1B[31m    [!] Az AppImage letöltése sikertelen.\x1B[0m');
-      }
-    } else if (Platform.isMacOS) {
-      const url = 'https://github.com/CsPS0/pala/releases/latest/download/Pala-macOS.dmg';
-      // A private temp folder, not a fixed /tmp path another user could pre-create.
-      final tempDir = Directory.systemTemp.createTempSync('pala-dmg');
-      final tempDmg = File('${tempDir.path}/Pala-macOS.dmg');
-      print('    Letöltés: $url');
-      final success = await _downloadFile(url, tempDmg);
-      if (success) {
-        final mountRes = Process.runSync('hdiutil', ['attach', tempDmg.path, '-nobrowse']);
-        if (mountRes.exitCode == 0) {
-          Process.runSync('cp', ['-R', '/Volumes/Pala/Pala.app', '/Applications/']);
-          Process.runSync('hdiutil', ['detach', '/Volumes/Pala']);
-          print('\x1B[32m    [OK] Pala.app sikeresen telepítve az /Applications mappába!\x1B[0m');
-          try { tempDir.deleteSync(recursive: true); } catch (_) {}
-          return true;
-        }
-        try { tempDir.deleteSync(recursive: true); } catch (_) {}
-      } else {
-        try { tempDir.deleteSync(recursive: true); } catch (_) {}
-        print('\x1B[31m    [!] A Pala DMG letöltése sikertelen.\x1B[0m');
-      }
-    }
-    return false;
-  }
-
   Future<void> _createWindowsShortcut({
     required String target,
     required String shortcutPath,
@@ -817,20 +707,13 @@ StartupNotify=true
     print(PalaTheme.reset);
     print('Használat: Nyilak [Fel/Le], [Szóköz] kijelölés, [Enter] megerősítés\n');
 
-    final desktopInstalled = _findInstalledDesktopExe() != null;
-    final desktopLabel = desktopInstalled
-        ? 'Pala Desktop (Grafikus Flutter asztali alkalmazás — újratelepítés)'
-        : 'Pala Desktop (Grafikus Flutter asztali alkalmazás)';
-
     final options = [
-      desktopLabel,
       'Hozzáadás a felhasználói PATH környezeti változóhoz',
       'Start menü / alkalmazásindító parancsikon létrehozása',
       'Asztali parancsikon létrehozása',
     ];
 
     final defaults = [
-      !desktopInstalled,
       true,
       true,
       false,
@@ -861,15 +744,12 @@ StartupNotify=true
       print('\n\x1B[36mBeállítások alkalmazása...\x1B[0m');
 
       if (selections.contains(0)) {
-        await installDesktopApp();
-      }
-      if (selections.contains(1)) {
         await addToUserPath();
       }
-      if (selections.contains(2)) {
+      if (selections.contains(1)) {
         await installStartMenuShortcut();
       }
-      if (selections.contains(3)) {
+      if (selections.contains(2)) {
         await installDesktopShortcut();
       }
 
@@ -920,20 +800,10 @@ StartupNotify=true
       return;
     }
 
-    print('A Pala Desktop még nincs telepítve a gépedre.');
-    stdout.write('Szeretnéd most letölteni és telepíteni? (I/n) [I]: ');
-    final ans = stdin.readLineSync()?.trim().toLowerCase();
-    if (ans == 'i' || ans == 'y' || ans == '') {
-      final ok = await installDesktopApp();
-      if (ok) {
-        final newExe = _findInstalledDesktopExe();
-        if (newExe != null) {
-          print('Pala Desktop indítása...');
-          await Process.start(newExe, [], mode: ProcessStartMode.detached);
-          return;
-        }
-      }
-    }
+    // The desktop app is no longer maintained or released, so there is nothing to download.
+    print('A Pala Desktop nincs telepítve a gépedre.');
+    print('Az asztali alkalmazás már nem kap fejlesztést és kiadást, ezért nem tölthető le.');
+    print('A forráskódja a repó app/ mappájában van: https://github.com/CsPS0/pala/tree/main/app');
   }
 
   Future<void> addToUserPath() async {
