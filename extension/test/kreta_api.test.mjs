@@ -269,3 +269,170 @@ test("downloadAttachment is null on an error status or a network failure", async
   const offline = apiWithFetch(async () => { throw new TypeError("Failed to fetch"); });
   assert.equal(await offline.KretaApi.downloadAttachment("token-1", 7), null);
 });
+
+test("toCsv: a cell a spreadsheet would run as a formula stays text", () => {
+  const csv = KretaApi.toCsv(["Téma"], [['=HYPERLINK("http://x")'], ["-5 pont"], ["+1"], ["@x"], ["5"]]);
+  assert.ok(csv.includes('"\'=HYPERLINK(""http://x"")"\r\n'));
+  assert.ok(csv.includes('"\'-5 pont"\r\n"\'+1"\r\n"\'@x"\r\n"5"\r\n'));
+});
+
+test("a round where every endpoint is refused keeps the saved data", async () => {
+  const cached = { student: { Nev: "Teszt" }, grades: [{ Uid: "g1" }] };
+  const store = { pala_cached_data: cached, pala_last_fetch: 1 };
+  const writes = [];
+  const chrome = { storage: { local: { get: async () => ({ ...store }), set: async (o) => { writes.push(o); }, remove: async () => {} } } };
+  const { KretaApi: Api } = loadKretaApi({ chrome, AbortSignal, navigator: {}, fetch: async () => ({ ok: false, status: 403 }) });
+  const data = await Api.getCachedOrFetchData({ institute: "teszt", token: "t" }, true);
+  assert.equal(data.grades[0].Uid, "g1");
+  assert.equal(data.isMaintenance, true);
+  assert.ok(!writes.some((o) => "pala_cached_data" in o));
+});
+
+test("pkceChallenge is base64url(SHA-256(verifier)), as Kréta's own app pair shows", async () => {
+  const { KretaApi: Api } = loadKretaApi({ crypto: globalThis.crypto, btoa });
+  assert.equal(await Api.pkceChallenge("DSpuqj_HhDX4wzQIbtn8lr8NLE5wEi1iVLMtMK0jY6c"), "HByZRRnPGb-Ko_wTI7ibIba1HQ6lor0ws4bcgReuYSQ");
+});
+
+test("markMessagesRead posts the inbox item ids and reports Kréta's answer", async () => {
+  const { KretaApi, calls } = apiWithFetch(async () => ({ ok: true }));
+  assert.equal(await KretaApi.markMessagesRead("token-1", [7]), true);
+  assert.equal(calls[0].url, "https://eugyintezes.e-kreta.hu/api/v1/kommunikacio/postaladaelemek/olvasott");
+  assert.equal(calls[0].options.body, '{"isOlvasott":true,"postaladaElemAzonositoLista":[7]}');
+  const refused = apiWithFetch(async () => ({ ok: false, status: 400 }));
+  assert.equal(await refused.KretaApi.markMessagesRead("token-1", [7]), false);
+});
+
+// Minimal IndexedDB + chrome.storage stub so SecureSession.encrypt runs real AES-GCM.
+function refreshHarness(store, onTokenRequest) {
+  const keys = new Map();
+  const db = {
+    createObjectStore() {},
+    transaction() {
+      const tx = {
+        objectStore() {
+          return {
+            get(k) {
+              const req = {};
+              queueMicrotask(() => { req.result = keys.get(k); req.onsuccess?.(); });
+              return req;
+            },
+            put(v, k) {
+              keys.set(k, v);
+              queueMicrotask(() => { tx.oncomplete?.(); });
+            }
+          };
+        }
+      };
+      return tx;
+    }
+  };
+  const indexedDB = {
+    open() {
+      const req = { result: db };
+      queueMicrotask(() => { req.onupgradeneeded?.(); req.onsuccess?.(); });
+      return req;
+    }
+  };
+  const keysOf = (ks) => (typeof ks === "string" ? [ks] : ks);
+  const writes = [];
+  const revoked = [];
+  const chrome = {
+    storage: {
+      local: {
+        get: async (ks) => Object.fromEntries(keysOf(ks).filter((k) => k in store).map((k) => [k, store[k]])),
+        set: async (o) => { writes.push(o); Object.assign(store, o); },
+        remove: async (ks) => { for (const k of keysOf(ks)) delete store[k]; }
+      }
+    }
+  };
+  const fetch = async (url, options = {}) => {
+    if (String(url).endsWith("/connect/revocation")) {
+      revoked.push(new URLSearchParams(String(options.body)).get("token"));
+      return { ok: true };
+    }
+    onTokenRequest?.();
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ access_token: "new-a", refresh_token: "new-r", expires_in: 1200 })
+    };
+  };
+  const { KretaApi: Api } = loadKretaApi({ chrome, indexedDB, crypto: globalThis.crypto, navigator: {}, AbortSignal, fetch });
+  const decrypt = async (entry) => {
+    assert.ok(entry?._secure);
+    assert.equal("token" in entry, false);
+    assert.equal("refresh_token" in entry, false);
+    const buf = await globalThis.crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: new Uint8Array(entry._secure.iv) },
+      keys.get("session_key"),
+      new Uint8Array(entry._secure.data)
+    );
+    return JSON.parse(new TextDecoder().decode(buf));
+  };
+  return { Api, writes, revoked, decrypt };
+}
+
+test("refreshSession: same active account updates pala_session and pala_profiles encrypted", async () => {
+  const a = { id: "a", institute: "teszt", user: "A", token: "old-a", refresh_token: "old-r", expires_at: 0 };
+  const b = { id: "b", institute: "masik", user: "B", token: "tb", refresh_token: "rb", expires_at: 0 };
+  const store = { pala_session: a, pala_profiles: [a, b] };
+  const { Api, revoked, decrypt } = refreshHarness(store);
+  await Api.refreshSession({ ...a }, true);
+  assert.equal(store.pala_session.id, "a");
+  assert.deepEqual(await decrypt(store.pala_session), { token: "new-a", refresh_token: "new-r" });
+  assert.deepEqual(await decrypt(store.pala_profiles[0]), { token: "new-a", refresh_token: "new-r" });
+  assert.equal(store.pala_profiles[1], b);
+  assert.deepEqual(revoked, []);
+});
+
+test("refreshSession: switching account mid-refresh keeps the new active account and updates only the old profile", async () => {
+  const a = { id: "a", institute: "teszt", user: "A", token: "old-a", refresh_token: "old-r", expires_at: 0 };
+  const b = { id: "b", institute: "masik", user: "B", token: "tb", refresh_token: "rb", expires_at: 0 };
+  const store = { pala_session: a, pala_profiles: [a, b] };
+  const { Api, writes, revoked, decrypt } = refreshHarness(store, () => {
+    store.pala_session = b;
+  });
+  await Api.refreshSession({ ...a }, true);
+  assert.equal(store.pala_session, b);
+  assert.ok(!writes.some((w) => "pala_session" in w));
+  assert.deepEqual(await decrypt(store.pala_profiles[0]), { token: "new-a", refresh_token: "new-r" });
+  assert.equal(store.pala_profiles[1], b);
+  assert.deepEqual(revoked, []);
+});
+
+test("refreshSession: logging out mid-refresh saves nothing and revokes the new refresh token", async () => {
+  const a = { id: "a", institute: "teszt", user: "A", token: "old-a", refresh_token: "old-r", expires_at: 0 };
+  const b = { id: "b", institute: "masik", user: "B", token: "tb", refresh_token: "rb", expires_at: 0 };
+  const store = { pala_session: a, pala_profiles: [a, b] };
+  const { Api, writes, revoked } = refreshHarness(store, () => {
+    store.pala_session = null;
+    store.pala_profiles = [b];
+  });
+  await Api.refreshSession({ ...a }, true);
+  assert.deepEqual(writes, []);
+  assert.equal(store.pala_session, null);
+  assert.deepEqual(store.pala_profiles, [b]);
+  assert.deepEqual(revoked, ["new-r"]);
+});
+
+test("getStudentData reports whether Ertekelesek answered with a list", async () => {
+  const run = async (gradesRes) => {
+    const { KretaApi: Api } = apiWithFetch(async (url) => {
+      if (url.endsWith("/TanuloAdatlap")) return { ok: true, status: 200, json: async () => ({ Nev: "Teszt" }) };
+      if (url.endsWith("/Ertekelesek")) return gradesRes;
+      return { ok: true, status: 200, json: async () => [] };
+    });
+    return Api.getStudentData("teszt", "token-1");
+  };
+  const refused = await run({ ok: false, status: 403 });
+  assert.equal(refused.gradesLoaded, false);
+  assert.deepEqual([...refused.grades], []);
+
+  const empty = await run({ ok: true, status: 200, json: async () => [] });
+  assert.equal(empty.gradesLoaded, true);
+  assert.deepEqual([...empty.grades], []);
+
+  const loaded = await run({ ok: true, status: 200, json: async () => [{ Uid: "g1" }] });
+  assert.equal(loaded.gradesLoaded, true);
+  assert.equal(loaded.grades.length, 1);
+});

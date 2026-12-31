@@ -273,9 +273,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("btn-dash-demo-mode")?.addEventListener("click", async () => {
     abWeekOverride = null;
+    // First, so no page sees "no session, no demo" in between and treats it as a logout.
+    await chrome.storage.local.set({ pala_use_demo: true, pala_simulate_maintenance: false });
     await SecureSession.save(null);
     await chrome.storage.local.remove(["pala_cached_data", "pala_last_fetch"]);
-    await chrome.storage.local.set({ pala_use_demo: true, pala_simulate_maintenance: false });
     fullState.aliases = {};
     await loadDashboardData(true);
   });
@@ -293,13 +294,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   document.getElementById("btn-dash-logout")?.addEventListener("click", async () => {
-    abWeekOverride = null;
+    loggingOut = true;
     await SecureSession.logout();
     await chrome.storage.local.remove(["pala_cached_data", "pala_last_fetch", "pala_student_extra"]);
     // Logged out means the login screen, not someone else's demo grades.
     await chrome.storage.local.set({ pala_use_demo: false });
-    fullState.aliases = {};
-    await loadDashboardData(true);
+    openFreshPage();
   });
 
   // Demo only: real week types come from Kréta, so there is nothing to flip.
@@ -893,6 +893,8 @@ async function syncMessagesIfEmpty() {
       KretaApi.getTeachers(token).catch(() => []),
       KretaApi.getQuestionnaires(token).catch(() => [])
     ]);
+    // Switched or logged out meanwhile: this inbox belongs to the old account.
+    if ((await SecureSession.load())?.id !== session.id) return;
     // Keep the notes and circulars already loaded; the inbox joins them.
     if (adminMsgs && adminMsgs.length > 0) {
       const others = (fullState.data.messages || []).filter(m => m.source !== "eugyintezes");
@@ -905,7 +907,20 @@ async function syncMessagesIfEmpty() {
   } catch (_) {}
 }
 
+let loadSeq = 0;
+// Set while the logout button is still clearing storage; it opens the fresh page itself.
+let loggingOut = false;
+
+// Every view still holds the student's data after a logout; a new page holds none.
+// Not reload(): Firefox would put the typed profile fields back.
+function openFreshPage() {
+  location.replace(location.pathname);
+}
+
 async function loadDashboardData(force = false) {
+  // Storage events, messages and clicks can start overlapping loads; only the
+  // newest may render, so a slow fetch never shows the account just left.
+  const seq = ++loadSeq;
   const store = await chrome.storage.local.get([
     "pala_use_demo",
     "pala_cached_data",
@@ -914,16 +929,20 @@ async function loadDashboardData(force = false) {
     "pala_aliases"
   ]);
   const session = await SecureSession.load();
+  if (seq !== loadSeq) return;
   // Demo data only when the user chose it; without a session the dashboard opens the login.
   const useDemo = store.pala_use_demo === true;
   fullState.aliases = useDemo ? {} : (store.pala_aliases || {});
 
   if (!useDemo && !session) {
+    if (loggingOut) return;
+    if (fullState.data) return openFreshPage(); // logged out in another window
     fullState.isDemo = false;
     fullState.isMaintenance = false;
     fullState.data = null;
     renderDashboard();
     switchDashboardTab("view-account");
+    document.getElementById("account-tab-settings")?.click(); // the login form is on this tab
     return;
   }
 
@@ -944,11 +963,14 @@ async function loadDashboardData(force = false) {
     }
 
     try {
-      fullState.data = await KretaApi.getCachedOrFetchData(session, force);
+      const data = await KretaApi.getCachedOrFetchData(session, force);
+      if (seq !== loadSeq) return;
+      fullState.data = data;
       fullState.isMaintenance = fullState.data?.isMaintenance || store.pala_maintenance_mode === true || store.pala_simulate_maintenance === true;
       renderDashboard();
       return;
     } catch (e) {
+      if (seq !== loadSeq) return;
       console.warn("Could not fetch online Kréta data, falling back to cached:", e);
       const isMaint = e.isMaintenance || store.pala_maintenance_mode === true || store.pala_simulate_maintenance === true;
       fullState.isMaintenance = isMaint;
@@ -3984,6 +4006,7 @@ async function ensureTeachersLoaded() {
     if (store.pala_use_demo === true || !session?.token) return;
     const token = await KretaApi.ensureValidToken(session);
     const teachers = await KretaApi.getTeachers(token).catch(() => []);
+    if ((await SecureSession.load())?.id !== session.id) return; // another account by now
     if (teachers && teachers.length > 0 && fullState.data) {
       fullState.data.teachers = teachers;
       await chrome.storage.local.set({ pala_cached_data: fullState.data });

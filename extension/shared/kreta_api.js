@@ -36,7 +36,8 @@ function sanitizeKretaHtml(html) {
         to.append(node.data);
         continue;
       }
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      // A form's named controls shadow its own properties (childNodes, tagName).
+      if (node.nodeType !== Node.ELEMENT_NODE || node instanceof HTMLFormElement) continue;
       const tag = node.tagName.toUpperCase();
       if (KRETA_HTML_DROPPED.has(tag)) continue;
       if (!KRETA_HTML_ALLOWED.has(tag)) {
@@ -617,9 +618,9 @@ const KRETA_IDP = "https://idp.e-kreta.hu";
 const KRETA_ADMIN = "https://eugyintezes.e-kreta.hu";
 const KRETA_API_KEY = "21ff6c25-d1da-4a68-a811-c881a6057463";
 const CLIENT_ID = "kreta-ellenorzo-student-mobile-ios";
-const CODE_VERIFIER = "DSpuqj_HhDX4wzQIbtn8lr8NLE5wEi1iVLMtMK0jY6c";
-const CODE_CHALLENGE = "HByZRRnPGb-Ko_wTI7ibIba1HQ6lor0ws4bcgReuYSQ";
 const REDIRECT_URI = "https://mobil.e-kreta.hu/ellenorzo-student/prod/oauthredirect";
+// What the background worker already announced; it belongs to one account.
+const NOTIFIED_KEYS = ["pala_known_grade_ids", "pala_notified_schedule_change_ids"];
 const OAUTH_NONCE = "wylCrqT4oN6PPgQn2yQB0euKei9nJeZ6_ffJ-VpSKZU";
 const OAUTH_SCOPE = "openid email offline_access kreta-ellenorzo-webapi.public kreta-eugyintezes-webapi.public kreta-fileservice-webapi.public kreta-mobile-global-webapi.public kreta-dkt-webapi.public kreta-ier-webapi.public";
 const USER_AGENT = "eKretaStudent/264745 CFNetwork/1494.0.7 Darwin/23.4.0";
@@ -751,6 +752,7 @@ class SecureSession {
       await chrome.storage.local.set({ pala_profiles: remaining });
     }
     await chrome.storage.local.set({ pala_session: null });
+    await chrome.storage.local.remove(NOTIFIED_KEYS);
   }
 
   /** Reads and decrypts pala_session from chrome.storage.local. */
@@ -800,7 +802,7 @@ class SecureSession {
     const profiles = Array.isArray(store.pala_profiles) ? store.pala_profiles : [];
     const target = profiles.find(p => (p.id || `${p.institute || "klik"}_${p.user || "diak"}`) === profileId);
     if (target) {
-      await chrome.storage.local.remove(["pala_cached_data", "pala_last_fetch"]);
+      await chrome.storage.local.remove(["pala_cached_data", "pala_last_fetch", ...NOTIFIED_KEYS]);
       await chrome.storage.local.set({
         pala_session: target,
         pala_use_demo: false,
@@ -857,7 +859,7 @@ class KretaApi {
   /**
    * Generates the official Kréta OAuth2 authorization URL.
    */
-  static getAuthorizeUrl(instituteCode, state) {
+  static getAuthorizeUrl(instituteCode, state, challenge) {
     const scopeEncoded = encodeURIComponent(OAUTH_SCOPE);
     const redirectEncoded = encodeURIComponent(REDIRECT_URI);
     const stateEncoded = encodeURIComponent(state || "pala_student_mobile");
@@ -867,7 +869,7 @@ class KretaApi {
       `&response_type=code` +
       `&code_challenge_method=S256` +
       `&scope=${scopeEncoded}` +
-      `&code_challenge=${CODE_CHALLENGE}` +
+      `&code_challenge=${challenge}` +
       `&redirect_uri=${redirectEncoded}` +
       `&client_id=${CLIENT_ID}` +
       `&state=${stateEncoded}`;
@@ -889,10 +891,18 @@ class KretaApi {
   static async startWebLogin(instituteCode) {
     if (!this.isValidInstituteCode(instituteCode)) throw new Error("Érvénytelen intézménykód.");
     const state = crypto.randomUUID();
+    // PKCE: a secret of this login only, so a code seen by another extension is useless to it.
+    const verifier = crypto.randomUUID() + crypto.randomUUID();
     await chrome.storage.local.set({
-      pala_pending_login: { institute: instituteCode, state }
+      pala_pending_login: { institute: instituteCode, state, verifier }
     });
-    return this.getAuthorizeUrl(instituteCode, state);
+    return this.getAuthorizeUrl(instituteCode, state, await this.pkceChallenge(verifier));
+  }
+
+  /** The S256 PKCE challenge of a verifier: base64url(SHA-256), no padding. */
+  static async pkceChallenge(verifier) {
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    return btoa(String.fromCharCode(...new Uint8Array(hash))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
 
   /**
@@ -900,9 +910,10 @@ class KretaApi {
    */
   static async exchangeCodeForToken(code) {
     const tokenUrl = `${KRETA_IDP}/connect/token`;
+    const { pala_pending_login: pending } = await chrome.storage.local.get("pala_pending_login");
     const body = new URLSearchParams({
       code: code,
-      code_verifier: CODE_VERIFIER,
+      code_verifier: pending?.verifier || "",
       redirect_uri: REDIRECT_URI,
       client_id: CLIENT_ID,
       grant_type: "authorization_code"
@@ -1025,7 +1036,9 @@ class KretaApi {
   static async refreshSession(session, force = false) {
     const run = async () => {
       const stored = await SecureSession.load();
-      const rotated = !!stored?.refresh_token && stored.id === session.id && stored.refresh_token !== session.refresh_token;
+      // Logged out or switched meanwhile: saving this session would make it active again.
+      if (!stored || stored.id !== session.id) return;
+      const rotated = !!stored.refresh_token && stored.refresh_token !== session.refresh_token;
       if (rotated) {
         session.token = stored.token;
         session.refresh_token = stored.refresh_token;
@@ -1038,106 +1051,35 @@ class KretaApi {
       session.token = refreshed.access_token;
       session.refresh_token = refreshed.refresh_token;
       session.expires_at = refreshed.expires_at;
-      await SecureSession.save(session);
+
+      const profileId = session.id || `${session.institute || "klik"}_${(session.user || "diak").replace(/\s+/g, "_")}`;
+      const enriched = { ...session, id: profileId };
+      // Encrypt before reading storage so no slow await sits between read and write.
+      const encrypted = await SecureSession.encrypt(enriched);
+
+      const store = await chrome.storage.local.get(["pala_session", "pala_profiles"]);
+      const active = store.pala_session;
+      const isActive = !!active && active.id === session.id;
+      const profiles = Array.isArray(store.pala_profiles) ? [...store.pala_profiles] : [];
+      const idx = profiles.findIndex(p => p && (p.id === profileId || (!p.id && p.institute === enriched.institute && p.user === enriched.user)));
+
+      if (isActive) {
+        if (idx >= 0) {
+          profiles[idx] = encrypted;
+        } else {
+          profiles.push(encrypted);
+        }
+        await chrome.storage.local.set({ pala_session: encrypted, pala_profiles: profiles });
+      } else if (idx >= 0) {
+        profiles[idx] = encrypted;
+        await chrome.storage.local.set({ pala_profiles: profiles });
+      } else if (refreshed.refresh_token) {
+        try {
+          await this.revokeToken(refreshed.refresh_token);
+        } catch (_) {}
+      }
     };
     return navigator.locks ? navigator.locks.request("pala_token_refresh", run) : run();
-  }
-
-  /**
-   * Direct credentials login simulation via OAuth2 code extraction.
-   */
-  static async login(instituteCode, username, password) {
-    const authorizeUrl = this.getAuthorizeUrl(instituteCode);
-
-    // Step 1: Request the login page to extract CSRF token and return URL
-    const step1Res = await fetch(authorizeUrl, {
-      method: "GET",
-      credentials: "include"
-    });
-
-    if (!step1Res.ok) {
-      throw new Error(`Nem sikerült elérni a Kréta IDP szerverét (${step1Res.status}).`);
-    }
-
-    const html = await step1Res.text();
-    const tokenMatch = html.match(/name="__RequestVerificationToken"[^>]+value="([^"]+)"/);
-    const returnUrlMatch = html.match(/name="ReturnUrl"[^>]+value="([^"]+)"/);
-
-    if (!tokenMatch || !returnUrlMatch) {
-      throw new Error("Nem sikerült kinyerni az azonosítási tokent. Kérlek próbáld a Webes Bejelentkezést!");
-    }
-
-    const requestToken = tokenMatch[1];
-    const returnUrl = returnUrlMatch[1].replace(/&amp;/g, "&");
-
-    // Step 2: Submit credentials to Kréta IDP Account/Login
-    const loginPostUrl = `${KRETA_IDP}/Account/Login?ReturnUrl=${encodeURIComponent(returnUrl)}`;
-    const postBody = new URLSearchParams({
-      UserName: username,
-      Password: password,
-      InstituteCode: instituteCode,
-      __RequestVerificationToken: requestToken,
-      ReturnUrl: returnUrl,
-      loginType: "InstituteLogin",
-      button: "login"
-    });
-
-    const step2Res = await fetch(loginPostUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded"
-      },
-      body: postBody.toString(),
-      credentials: "include"
-    });
-
-    // Step 3: Check response and look for callback URL or code
-    let redirectUrl = step2Res.url;
-    let code = null;
-
-    if (redirectUrl.includes("code=")) {
-      const urlObj = new URL(redirectUrl.replace("#", "?"));
-      code = urlObj.searchParams.get("code");
-    }
-
-    if (!code) {
-      const step2Text = await step2Res.text();
-      const callbackMatch = step2Text.match(/href="(\/connect\/authorize\/callback[^"]+)"/);
-      if (callbackMatch) {
-        const callbackUrl = `${KRETA_IDP}${callbackMatch[1].replace(/&amp;/g, "&")}`;
-        const step3Res = await fetch(callbackUrl, {
-          method: "GET",
-          credentials: "include"
-        });
-        if (step3Res.url.includes("code=")) {
-          const urlObj = new URL(step3Res.url.replace("#", "?"));
-          code = urlObj.searchParams.get("code");
-        } else {
-          const step3Text = await step3Res.text();
-          const finalMatch = step3Text.match(/code=([a-zA-Z0-9_\-\.]+)/);
-          if (finalMatch) code = finalMatch[1];
-        }
-      }
-    }
-
-    if (!code) {
-      let kretaError = "";
-      try {
-        const step2Text = await step2Res.text();
-        const errListMatch = step2Text.match(/<div class="[^"]*validation-summary-errors[^"]*">([\s\S]*?)<\/div>/i) ||
-                             step2Text.match(/<li[^>]*>(.*?)<\/li>/i);
-        if (errListMatch) {
-          kretaError = errListMatch[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-          kretaError = kretaError.replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-                                 .replace(/&#([0-9]+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)));
-        }
-      } catch (_) {}
-
-      throw new Error(kretaError || "Hibás intézmény, felhasználónév vagy jelszó! Használd az intézménykeresőt az iskola pontos kiválasztásához, vagy a Webes Bejelentkezést.");
-    }
-
-    // Step 4: Exchange code for OAuth tokens
-    return await this.exchangeCodeForToken(code);
   }
 
   /**
@@ -1294,6 +1236,7 @@ class KretaApi {
     return {
       student: student || null,
       grades: sortedGrades,
+      gradesLoaded: Array.isArray(grades),
       timetable: sortedTimetable,
       weekType: KretaApi.weekTypeLabel(weekOrder, monday),
       homework: Array.isArray(homework) ? homework : [],
@@ -1402,6 +1345,23 @@ class KretaApi {
       content: msg.szoveg || "",
       attachments: Array.isArray(msg.csatolmanyok) ? msg.csatolmanyok : []
     };
+  }
+
+  /** Marks inbox items (postaladaelem ids) read at e-Ügyintézés; true when Kréta accepted it. */
+  static async markMessagesRead(token, ids) {
+    try {
+      const res = await fetch(`${KRETA_ADMIN}/api/v1/kommunikacio/postaladaelemek/olvasott`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${token}`, "apiKey": KRETA_API_KEY, "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ isOlvasott: true, postaladaElemAzonositoLista: ids }),
+        signal: AbortSignal.timeout(3500)
+      });
+      return res.ok;
+    } catch (e) {
+      console.warn("markMessagesRead error:", e);
+      return false;
+    }
   }
 
   /**
@@ -1519,8 +1479,7 @@ class KretaApi {
       }));
     } catch (e) {
       console.warn("getQuestionnaires error:", e);
-      const demo = this.getDemoDataset();
-      return demo.questionnaires;
+      return [];
     }
   }
 
@@ -1585,8 +1544,11 @@ class KretaApi {
         }
       }
 
-      // 4. Save to local cache if valid data was fetched
-      if (data && (data.student || Array.isArray(data.grades))) {
+      // Every endpoint refused (a 403 block page, not JSON): an outage, not an empty account.
+      if (!data?.student && !data?.grades?.length) throw outageError(0);
+
+      // 4. Save to local cache, unless another account became active meanwhile
+      if ((await SecureSession.load())?.id === session.id) {
         await chrome.storage.local.set({
           pala_cached_data: data,
           pala_last_fetch: Date.now(),
@@ -1617,9 +1579,7 @@ class KretaApi {
       }
       if (err.isMaintenance || err.status === 502 || err.status === 503 || err.status === 504) {
         await chrome.storage.local.set({
-          pala_maintenance_mode: true,
-          pala_maintenance_detected_at: Date.now(),
-          pala_maintenance_status: err.status || 503
+          pala_maintenance_mode: true
         });
         if (store.pala_cached_data) {
           return {
@@ -2017,9 +1977,10 @@ class KretaApi {
   // Exports. One CSV and one iCalendar writer for the whole extension, in the
   // same formats as the Dart side (lib/utils/csv.dart, lib/utils/ics_exporter.dart).
 
-  /** CSV: UTF-8 BOM (Excel accents), ';' (Hungarian Excel), every value quoted, CRLF. */
+  /** CSV: UTF-8 BOM (Excel accents), ';' (Hungarian Excel), every value quoted, formulas defused, CRLF. */
   static toCsv(header, rows) {
-    const field = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    // A leading = + - @ makes Excel run the cell as a formula; an apostrophe keeps it text.
+    const field = v => `"${String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
     const bom = String.fromCharCode(0xFEFF);
     return bom + [header.join(";"), ...rows.map(r => r.map(field).join(";"))].join("\r\n") + "\r\n";
   }

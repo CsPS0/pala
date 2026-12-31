@@ -209,6 +209,8 @@ async function loadSidePanelData(forceRefresh = false) {
   const next = { isDemo: true, isMaintenance: false, offlineReason: null, data: null };
 
   if (!useDemo && !session) {
+    // Logged out: a new page holds nothing of the student's data.
+    if (spState.data) return location.reload();
     next.isDemo = false;
     next.offlineReason = "login";
   } else if (useDemo || !session) {

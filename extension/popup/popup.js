@@ -495,9 +495,10 @@ function setupActions() {
   });
 
   document.getElementById("btn-demo-mode")?.addEventListener("click", async () => {
+    // First, so no page sees "no session, no demo" in between and treats it as a logout.
+    await chrome.storage.local.set({ pala_use_demo: true, pala_simulate_maintenance: false });
     await SecureSession.save(null);
     await chrome.storage.local.remove(["pala_cached_data", "pala_last_fetch"]);
-    await chrome.storage.local.set({ pala_use_demo: true, pala_simulate_maintenance: false });
     document.getElementById("login-modal")?.classList.remove("active");
     await loadData(true);
   });
