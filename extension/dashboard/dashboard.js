@@ -3,6 +3,7 @@
 let fullState = {
   isDemo: true,
   data: null,
+  accountId: null, // whose data this is; null in demo mode
   aliases: {}
 };
 
@@ -296,7 +297,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("btn-dash-logout")?.addEventListener("click", async () => {
     loggingOut = true;
     await SecureSession.logout();
-    await chrome.storage.local.remove(["pala_cached_data", "pala_last_fetch", "pala_student_extra"]);
+    await chrome.storage.local.remove(["pala_cached_data", "pala_last_fetch"]);
     // Logged out means the login screen, not someone else's demo grades.
     await chrome.storage.local.set({ pala_use_demo: false });
     openFreshPage();
@@ -547,16 +548,18 @@ async function renderDashProfileDropdown() {
   listEl.innerHTML = "";
 
   const profiles = await SecureSession.listProfiles();
+  // The list ends with the demo profile, which is highlighted whenever demo data is shown.
   profiles.forEach(p => {
+    const isShown = p.isDemo ? fullState.isDemo : !fullState.isDemo && p.isActive;
     const row = document.createElement("button");
     row.type = "button";
-    row.className = `profile-item-row ${!fullState.isDemo && p.isActive ? "active" : ""}`;
+    row.className = `profile-item-row ${isShown ? "active" : ""}`;
     row.innerHTML = `
       <div style="min-width:0; flex:1;">
         <div style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.user || "Diák")}</div>
         <div style="font-size: 0.75rem; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.instituteName || p.institute || "")}</div>
       </div>
-      ${!fullState.isDemo && p.isActive ? '<span style="font-weight:700; color:var(--primary);">&#10003;</span>' : ""}
+      ${isShown ? '<span style="font-weight:700; color:var(--primary);">&#10003;</span>' : ""}
     `;
     row.addEventListener("click", async () => {
       if (menu) menu.style.display = "none";
@@ -565,23 +568,6 @@ async function renderDashProfileDropdown() {
     });
     listEl.appendChild(row);
   });
-
-  const demoRow = document.createElement("button");
-  demoRow.type = "button";
-  demoRow.className = `profile-item-row ${fullState.isDemo ? "active" : ""}`;
-  demoRow.innerHTML = `
-    <div style="min-width:0; flex:1;">
-      <div style="font-weight:700;">Teszt Elek (Demó)</div>
-      <div style="font-size: 0.75rem; color:var(--text-muted);">Pala Minta Gimnázium</div>
-    </div>
-    ${fullState.isDemo ? '<span style="font-weight:700; color:var(--primary);">&#10003;</span>' : ""}
-  `;
-  demoRow.addEventListener("click", async () => {
-    if (menu) menu.style.display = "none";
-    await SecureSession.switchProfile("demo");
-    await loadDashboardData(true);
-  });
-  listEl.appendChild(demoRow);
 }
 
 function setupGlobalSearch() {
@@ -911,6 +897,15 @@ let loadSeq = 0;
 // Set while the logout button is still clearing storage; it opens the fresh page itself.
 let loggingOut = false;
 
+// The profile editor may still show the previous student's fields: close it, or
+// "save" would store them under the next one.
+function setAccount(accountId) {
+  if (fullState.accountId === accountId) return;
+  fullState.accountId = accountId;
+  const modal = document.getElementById("student-extra-modal");
+  if (modal) modal.style.display = "none";
+}
+
 // Every view still holds the student's data after a logout; a new page holds none.
 // Not reload(): Firefox would put the typed profile fields back.
 function openFreshPage() {
@@ -937,6 +932,7 @@ async function loadDashboardData(force = false) {
   if (!useDemo && !session) {
     if (loggingOut) return;
     if (fullState.data) return openFreshPage(); // logged out in another window
+    setAccount(null);
     fullState.isDemo = false;
     fullState.isMaintenance = false;
     fullState.data = null;
@@ -947,6 +943,7 @@ async function loadDashboardData(force = false) {
   }
 
   if (useDemo || !session) {
+    setAccount(null);
     fullState.isDemo = true;
     fullState.isMaintenance = false;
     fullState.data = KretaApi.getDemoDataset(abWeekOverride);
@@ -965,12 +962,14 @@ async function loadDashboardData(force = false) {
     try {
       const data = await KretaApi.getCachedOrFetchData(session, force);
       if (seq !== loadSeq) return;
+      setAccount(session.id);
       fullState.data = data;
       fullState.isMaintenance = fullState.data?.isMaintenance || store.pala_maintenance_mode === true || store.pala_simulate_maintenance === true;
       renderDashboard();
       return;
     } catch (e) {
       if (seq !== loadSeq) return;
+      setAccount(session.id);
       console.warn("Could not fetch online Kréta data, falling back to cached:", e);
       const isMaint = e.isMaintenance || store.pala_maintenance_mode === true || store.pala_simulate_maintenance === true;
       fullState.isMaintenance = isMaint;
@@ -3257,18 +3256,26 @@ async function renderSettingsView() {
   });
 }
 
+let studentViewSeq = 0;
+
 async function renderStudentView(student) {
   const container = document.getElementById("student-profile-container");
   if (!container) return;
+  const seq = ++studentViewSeq;
+  const accountId = fullState.accountId;
   container.innerHTML = "";
   if (!student) {
     container.innerHTML = `<div style="padding: 20px; color: var(--text-muted);">Nincs elérhető tanulói adat.</div>`;
     return;
   }
 
-  const extraStore = await chrome.storage.local.get(["pala_student_extra"]);
-  // In demo mode, strictly prevent real student extra data from leaking into Teszt Elek's profile
-  const extra = fullState.isDemo ? {} : (extraStore.pala_student_extra || {});
+  // Only this student's own fields; demo mode has no account, so nothing real shows there.
+  const warn = (e) => console.warn("Could not read the typed profile fields:", e);
+  const extra = await StudentExtras.load(accountId).catch(e => (warn(e), {}));
+  const unassigned = await StudentExtras.unassignedFor(accountId).catch(e => (warn(e), null));
+  // A newer render, maybe of another account, took over while this one read.
+  if (seq !== studentViewSeq) return;
+  if (unassigned) container.append(unassignedExtrasCard(accountId, unassigned));
 
   const d = fullState.data || {};
   const grades = Array.isArray(d.grades) ? d.grades : [];
@@ -3624,13 +3631,43 @@ async function renderStudentView(student) {
   };
 }
 
+/** Asks whose the profile fields are that an older version saved without an account. */
+function unassignedExtrasCard(accountId, fields) {
+  const card = document.createElement("div");
+  card.id = "unassigned-extras-card";
+  card.className = "card";
+  card.style.gridColumn = "1 / -1";
+  card.innerHTML = `
+    <div style="font-weight: 700; margin-bottom: 6px;">Kié a korábban beírt profiladat?</div>
+    <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0 0 12px;">
+      Egy régebbi verzió ${fields} kézzel beírt profiladatot mentett ebben a böngészőben, de azt nem, hogy melyik diáké.
+      Csak akkor válaszd az elsőt, ha te írtad be őket ehhez a fiókhoz.
+    </p>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <button type="button" class="btn btn-primary" data-answer="claim">Az enyémek</button>
+      <button type="button" class="btn btn-secondary" data-answer="decline">Nem az enyémek</button>
+    </div>
+  `;
+  card.querySelectorAll("button").forEach(btn => btn.addEventListener("click", async () => {
+    card.querySelectorAll("button").forEach(b => { b.disabled = true; });
+    try {
+      await StudentExtras[btn.dataset.answer](accountId);
+    } catch (e) {
+      console.error("Could not assign the old profile fields:", e);
+    }
+    if (fullState.accountId === accountId && fullState.data?.student) renderStudentView(fullState.data.student);
+  }));
+  return card;
+}
+
 async function openExtraModal() {
   const modal = document.getElementById("student-extra-modal");
   if (!modal) return;
 
-  const extraStore = await chrome.storage.local.get(["pala_student_extra"]);
-  // In demo mode, strictly prevent real student extra data from appearing in modal
-  const extra = fullState.isDemo ? {} : (extraStore.pala_student_extra || {});
+  // Only this student's own fields; demo mode has no account, so nothing real shows there.
+  const accountId = fullState.accountId;
+  const extra = await StudentExtras.load(accountId);
+  if (fullState.accountId !== accountId) return; // switched meanwhile
   const student = fullState.data?.student || {};
 
   const setVal = (id, val) => {
@@ -3691,7 +3728,7 @@ function setupStudentExtraModal() {
   cancelBtn?.addEventListener("click", closeModal);
 
   resetBtn?.addEventListener("click", async () => {
-    await chrome.storage.local.remove("pala_student_extra");
+    if (!fullState.isDemo) await StudentExtras.clear(fullState.accountId);
     if (statusEl) {
       statusEl.innerText = "Kréta gyári adatok visszaállítva!";
       statusEl.style.color = "var(--info)";
@@ -3742,7 +3779,17 @@ function setupStudentExtraModal() {
 
     // Store only real changes, so Kréta's own data is not pinned as "manual".
     const kp = KretaApi.studentProfile(fullState.data?.student || {}, fullState.data?.className);
-    await chrome.storage.local.set({ pala_student_extra: KretaApi.manualOverrides(data, kp) });
+    try {
+      await StudentExtras.save(fullState.accountId, KretaApi.manualOverrides(data, kp));
+    } catch (e) {
+      console.error("Could not save the typed profile fields:", e);
+      if (statusEl) {
+        statusEl.innerText = "Nem sikerült menteni az adatokat. Próbáld újra.";
+        statusEl.style.display = "block";
+        statusEl.style.color = "var(--danger)";
+      }
+      return;
+    }
 
     if (statusEl) {
       statusEl.innerText = "Profil adatok sikeresen mentve!";

@@ -23,6 +23,9 @@ chrome.alarms.get("pala_grade_sync").then((alarm) => {
   if (!alarm) chrome.alarms.create("pala_grade_sync", { periodInMinutes: 30 });
 });
 
+// An older version kept the typed profile fields as plaintext: encrypt them right away.
+StudentExtras.migrate().catch((err) => console.warn("Pala: could not encrypt the old profile fields:", err));
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "pala_open_sidepanel") {
     (async () => {
@@ -109,6 +112,8 @@ async function handleOAuthRedirect(url, tabId) {
     // Nothing saved for the previous account may be shown or notified under the new one.
     await chrome.storage.local.remove(["pala_cached_data", "pala_last_fetch", ...NOTIFIED_KEYS]);
     await SecureSession.save({
+      // Every login starts with the same placeholder name, so the id must not come from it.
+      id: await SecureSession.idForLogin(institute, tokenData.user_id),
       institute: institute,
       token: tokenData.access_token,
       refresh_token: tokenData.refresh_token,

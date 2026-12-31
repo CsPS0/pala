@@ -31,7 +31,7 @@ function loadWorker(store, { fetchData, exchange } = {}) {
     } }
   };
   const quiet = { log() {}, warn() {}, error() {} };
-  const context = vm.createContext({ chrome, console: quiet, URL, URLSearchParams, setTimeout: () => 0 });
+  const context = vm.createContext({ chrome, console: quiet, URL, URLSearchParams, crypto: globalThis.crypto, setTimeout: () => 0 });
   for (const file of ["../shared/kreta_api.js", "../background/service_worker.js"]) {
     vm.runInContext(readFileSync(new URL(file, import.meta.url), "utf8"), context, { filename: file });
   }
