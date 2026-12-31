@@ -257,18 +257,45 @@ test("migration: when encrypting fails, the old data stays where it was", async 
   assert.equal(await StudentExtras.unassignedFor("a"), 1);
 });
 
-test("unclaimed old data goes with the last logout, unless that student said it is not theirs", async () => {
-  for (const declined of [false, true]) {
-    const x = loadExtension({ pala_student_extra: { omId: "OM" } });
-    const a = await x.login("iskola", "Diák Anna", jwt(1));
-    const b = await x.login("iskola", "Diák Béla", jwt(2));
-    await x.SecureSession.logout();
-    assert.equal(await x.StudentExtras.unassignedFor(a), 1, "another login is still saved");
-    if (declined) await x.StudentExtras.decline(a);
-    await x.SecureSession.switchProfile(a);
-    await x.SecureSession.logout();
-    assert.equal(await x.StudentExtras.unassignedFor(b), declined ? 1 : null);
-  }
+async function twoAccounts() {
+  const x = loadExtension({ pala_student_extra: { omId: "OM-OLD" } });
+  const a = await x.login("iskola", "Diák Anna", jwt(1));
+  await x.StudentExtras.save(a, { tajNumber: "TAJ-A" });
+  const b = await x.login("iskola", "Diák Béla", jwt(2)); // b is the active one
+  await x.StudentExtras.save(b, { tajNumber: "TAJ-B" });
+  return { ...x, a, b };
+}
+
+test("a logout deletes the unclaimed old data even when another account stays", async () => {
+  const x = await twoAccounts();
+  await x.SecureSession.logout();
+  assert.equal(await x.StudentExtras.unassignedFor(x.a), null);
+  assert.equal(x.store.pala_unassigned_extra, undefined);
+  assert.deepEqual(plain(await x.StudentExtras.load(x.a)), { tajNumber: "TAJ-A" });
+  assert.deepEqual(plain(await x.StudentExtras.load(x.b)), {});
+});
+
+test("unclaimed old data stays when the student who logs out said it is not theirs, until no account is left", async () => {
+  const x = await twoAccounts();
+  await x.StudentExtras.decline(x.b);
+  await x.SecureSession.logout();
+  assert.equal(await x.StudentExtras.unassignedFor(x.a), 1);
+  await x.StudentExtras.decline(x.a); // nobody is left to claim it either way
+  await x.SecureSession.switchProfile(x.a);
+  await x.SecureSession.logout();
+  assert.equal(x.store.pala_unassigned_extra, undefined);
+});
+
+test("a logout cut off while Kréta is being told has already deleted the data", async () => {
+  const x = await twoAccounts();
+  let asked;
+  const reached = new Promise((resolve) => { asked = resolve; });
+  x.KretaApi.revokeToken = () => { asked(); return new Promise(() => {}); }; // the page closes here
+  x.SecureSession.logout();
+  await reached;
+  assert.equal(x.store.pala_unassigned_extra, undefined);
+  assert.deepEqual(plain(await x.StudentExtras.load(x.b)), {});
+  assert.deepEqual(plain(await x.StudentExtras.load(x.a)), { tajNumber: "TAJ-A" });
 });
 
 test("a login saved before the update survives it together with the old typed data", async () => {

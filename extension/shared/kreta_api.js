@@ -777,13 +777,14 @@ class SecureSession {
     const store = await chrome.storage.local.get(["pala_session", "pala_profiles"]);
     const active = store.pala_session;
     if (active) {
-      const session = await this.decrypt(active).catch(() => null);
-      if (session?.refresh_token) await KretaApi.revokeToken(session.refresh_token);
       const profiles = Array.isArray(store.pala_profiles) ? store.pala_profiles : [];
       const remaining = profiles.filter(p => !this.isSame(p, active));
+      // Before anything slow: a page closed halfway must not leave typed data behind.
+      await StudentExtras.forget(this.idOf(active), remaining.length === 0);
+      const session = await this.decrypt(active).catch(() => null);
+      if (session?.refresh_token) await KretaApi.revokeToken(session.refresh_token);
       await chrome.storage.local.set({ pala_profiles: remaining });
       await chrome.storage.local.set({ pala_session: null });
-      await StudentExtras.forget(this.idOf(active), remaining.length === 0);
     }
     await chrome.storage.local.set({ pala_session: null });
     await chrome.storage.local.remove(NOTIFIED_KEYS);
@@ -900,15 +901,18 @@ class StudentExtras {
     });
   }
 
-  /** Logout: the student's fields go, and with the last login the unclaimed ones, unless they are known to be someone else's. */
+  /**
+   * Logout: the unclaimed fields go, as they may be this student's, unless the
+   * student said they are not and another login is left to claim them. Then the
+   * student's own fields go.
+   */
   static async forget(accountId, isLast) {
-    await this.clear(accountId);
-    if (!isLast) return;
     await this._inTurn(async () => {
       const { pala_unassigned_extra: waiting } = await chrome.storage.local.get("pala_unassigned_extra");
-      if (waiting?.declinedBy.includes(accountId)) return;
+      if (!isLast && waiting?.declinedBy.includes(accountId)) return;
       await chrome.storage.local.remove(["pala_unassigned_extra", "pala_student_extra"]);
     });
+    await this.clear(accountId);
   }
 
   /** Encrypts the plaintext fields of an older version. Safe to run again at any time. */
