@@ -1,16 +1,16 @@
 {
-    "version": "test",
-    "description": "Interaktív terminálos felület (TUI) a Kréta e-napló rendszerhez",
+    "version": "2.0.0",
+    "description": "Interakt\u00edv termin\u00e1los fel\u00fclet (TUI) a Kr\u00e9ta e-napl\u00f3 rendszerhez",
     "homepage": "https://github.com/CsPS0/pala",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/CsPS0/pala/releases/download/test/pala.exe",
-            "hash": "79ce4b8f9ad33b49d74f6b036b2cb4f3d6de8dc93f06c5a39e8f007dbd5906c3"
+            "url": "https://github.com/CsPS0/pala/releases/download/v2.0.0/pala.exe",
+            "hash": "5c1a1cd75a79292a2b5cc0d82ad39ed501697ade3e328fe302d463af773a7311"
         }
     },
     "bin": "pala.exe",
-    "notes": "Telepítés után futtasd a 'pala' vagy 'pala setup' parancsot a grafikus felület és parancsikonok beállításához.",
+    "notes": "Telep\u00edt\u00e9s ut\u00e1n futtasd a 'pala' vagy 'pala setup' parancsot a grafikus fel\u00fclet \u00e9s parancsikonok be\u00e1ll\u00edt\u00e1s\u00e1hoz.",
     "checkver": "github",
     "autoupdate": {
         "architecture": {
