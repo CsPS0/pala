@@ -16,6 +16,8 @@ A fejlesztési prioritás is ez a sorrend: a kiterjesztés kapja a legtöbb figy
 
 A korábbi **mobil- és asztali alkalmazás** (Flutter, Android, iPhone, Windows, Linux, macOS) már nem kap fejlesztést és kiadást. A forráskódja megmaradt az [`app/`](app/) mappában, így aki szeretné, maga lefordíthatja, de ehhez nincs támogatás.
 
+> Valószínűleg ez az utolsó nagyobb Pala-frissítés: én visszatérek a [Firkához](https://firka.app) és annak rendszeréhez ([forráskód](https://git.firka.app/firka/firka)). Kisebb javítások később még jöhetnek.
+
 Weboldal: [pala-app.hu](https://pala-app.hu)
 
 ## Mit tud?

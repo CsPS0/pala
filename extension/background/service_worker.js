@@ -23,6 +23,9 @@ chrome.alarms.get("pala_grade_sync").then((alarm) => {
   if (!alarm) chrome.alarms.create("pala_grade_sync", { periodInMinutes: 30 });
 });
 
+// An older version kept the typed profile fields as plaintext: encrypt them right away.
+StudentExtras.migrate().catch((err) => console.warn("Pala: could not encrypt the old profile fields:", err));
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "pala_open_sidepanel") {
     (async () => {
@@ -60,7 +63,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
  * @param {number} tabId - The tab ID to close after handling.
  */
 async function handleOAuthRedirect(url, tabId) {
+  let accepted = false;
   try {
+    // Only Kréta's own redirect page counts: "mobil.e-kreta.hu.evil.tld/..." contains the same text.
+    const address = new URL(url);
+    if (address.origin + address.pathname !== REDIRECT_URI) return;
     const parsed = new URL(url.replace("#", "?"));
     const code = parsed.searchParams.get("code");
     const returnedState = parsed.searchParams.get("state");
@@ -87,11 +94,12 @@ async function handleOAuthRedirect(url, tabId) {
     // when the login tab was opened. Without this check, a crafted or
     // replayed redirect URL could be accepted as a legitimate login
     // completion (OAuth login CSRF).
+    // The pending login is kept: a stale or crafted link must not cancel a real one.
     if (!pending || !pending.state || pending.state !== returnedState) {
       console.warn("Pala: OAuth state mismatch, ignoring redirect.");
-      await chrome.storage.local.set({ pala_pending_login: null });
       return;
     }
+    accepted = true;
 
     const institute = pending.institute;
     if (!KretaApi.isValidInstituteCode(institute)) {
@@ -101,7 +109,11 @@ async function handleOAuthRedirect(url, tabId) {
     }
 
     const tokenData = await KretaApi.exchangeCodeForToken(code);
+    // Nothing saved for the previous account may be shown or notified under the new one.
+    await chrome.storage.local.remove(["pala_cached_data", "pala_last_fetch", ...NOTIFIED_KEYS]);
     await SecureSession.save({
+      // Every login starts with the same placeholder name, so the id must not come from it.
+      id: await SecureSession.idForLogin(institute, tokenData.user_id),
       institute: institute,
       token: tokenData.access_token,
       refresh_token: tokenData.refresh_token,
@@ -132,6 +144,14 @@ async function handleOAuthRedirect(url, tabId) {
     await checkForNewGrades(true);
   } catch (err) {
     console.error("Hiba az OAuth kód beváltásakor:", err);
+    // The login tab is already closed, so say it here.
+    if (accepted) chrome.notifications.create(`pala_login_${Date.now()}`, {
+      type: "basic",
+      iconUrl: "../icons/icon-128.png",
+      title: "Pala — Sikertelen bejelentkezés",
+      message: "A Kréta most nem fogadta a belépést. Próbáld újra.",
+      priority: 2
+    });
   }
 }
 
@@ -168,14 +188,8 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
  * - Uses token refresh and honors 429 backoff
  */
 async function checkForNewGrades(force = false) {
-  const store = await chrome.storage.local.get([
-    "pala_use_demo",
-    "pala_known_grade_ids",
-    "pala_backoff_until"
-  ]);
-  const session = await SecureSession.load();
-
-  if (store.pala_use_demo || !session) return;
+  const store = await chrome.storage.local.get(["pala_use_demo", "pala_backoff_until"]);
+  if (store.pala_use_demo) return;
 
   // Rate-limit backoff check
   if (store.pala_backoff_until && Date.now() < store.pala_backoff_until) {
@@ -200,22 +214,36 @@ async function checkForNewGrades(force = false) {
     await new Promise(resolve => setTimeout(resolve, jitterMs));
   }
 
+  // Read after the wait: the account may have been switched during it.
+  const session = await SecureSession.load();
+  if (!session) return;
+
   try {
     // Shared path with the UI: locked token refresh, 401 retry, cache write,
     // and cached fallback (isMaintenance) when Kréta is down.
     const data = await KretaApi.getCachedOrFetchData(session, true);
     if (!data || data.isMaintenance) return;
+    // Switched or logged out while Kréta answered: these are the old account's grades.
+    if ((await SecureSession.load())?.id !== session.id) return;
 
     // Broadcast data update to any open extension views
     chrome.runtime.sendMessage({ type: "pala_data_updated" }).catch(() => {});
 
     await checkScheduleChanges(data);
 
-    const knownIds = new Set(store.pala_known_grade_ids || []);
+    // Grades endpoint was refused: leave pala_known_grade_ids alone so a
+    // failed first sync does not look like an empty gradebook.
+    if (data.gradesLoaded === false) return;
+    const { pala_known_grade_ids: known } = await chrome.storage.local.get("pala_known_grade_ids");
+    // Only the grades were refused this round: not an emptied gradebook. Keep the list,
+    // or the next good round would announce every grade as new.
+    if (!data.grades.length && known?.length) return;
+    const knownIds = new Set(known || []);
     // Kréta V3 objects carry Uid; the demo data uses Id.
     const newGrades = data.grades.filter(g => !knownIds.has(g.Uid ?? g.Id));
 
-    if (newGrades.length > 0 && knownIds.size > 0) {
+    // No list yet means a first sync (nothing is new); an empty list means no grades so far.
+    if (newGrades.length > 0 && Array.isArray(known)) {
       const latest = newGrades[0];
       const sub = latest.Tantargy?.Nev || "Tantárgy";
       const val = KretaApi.parseGrade(latest).displayValue;

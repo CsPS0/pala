@@ -36,7 +36,8 @@ function sanitizeKretaHtml(html) {
         to.append(node.data);
         continue;
       }
-      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      // A form's named controls shadow its own properties (childNodes, tagName).
+      if (node.nodeType !== Node.ELEMENT_NODE || node instanceof HTMLFormElement) continue;
       const tag = node.tagName.toUpperCase();
       if (KRETA_HTML_DROPPED.has(tag)) continue;
       if (!KRETA_HTML_ALLOWED.has(tag)) {
@@ -617,9 +618,9 @@ const KRETA_IDP = "https://idp.e-kreta.hu";
 const KRETA_ADMIN = "https://eugyintezes.e-kreta.hu";
 const KRETA_API_KEY = "21ff6c25-d1da-4a68-a811-c881a6057463";
 const CLIENT_ID = "kreta-ellenorzo-student-mobile-ios";
-const CODE_VERIFIER = "DSpuqj_HhDX4wzQIbtn8lr8NLE5wEi1iVLMtMK0jY6c";
-const CODE_CHALLENGE = "HByZRRnPGb-Ko_wTI7ibIba1HQ6lor0ws4bcgReuYSQ";
 const REDIRECT_URI = "https://mobil.e-kreta.hu/ellenorzo-student/prod/oauthredirect";
+// What the background worker already announced; it belongs to one account.
+const NOTIFIED_KEYS = ["pala_known_grade_ids", "pala_notified_schedule_change_ids"];
 const OAUTH_NONCE = "wylCrqT4oN6PPgQn2yQB0euKei9nJeZ6_ffJ-VpSKZU";
 const OAUTH_SCOPE = "openid email offline_access kreta-ellenorzo-webapi.public kreta-eugyintezes-webapi.public kreta-fileservice-webapi.public kreta-mobile-global-webapi.public kreta-dkt-webapi.public kreta-ier-webapi.public";
 const USER_AGENT = "eKretaStudent/264745 CFNetwork/1494.0.7 Darwin/23.4.0";
@@ -666,30 +667,67 @@ class SecureSession {
       false, // non-extractable: cannot be exported back to raw bytes
       ["encrypt", "decrypt"]
     );
-    await new Promise((resolve, reject) => {
+    // Another page may have made one meanwhile: replacing it would make its data unreadable.
+    return new Promise((resolve, reject) => {
       const tx = db.transaction("keys", "readwrite");
-      tx.objectStore("keys").put(key, "session_key");
-      tx.oncomplete = () => resolve();
+      const keys = tx.objectStore("keys");
+      const req = keys.get("session_key");
+      req.onsuccess = () => {
+        if (req.result) return resolve(req.result);
+        tx.oncomplete = () => resolve(key);
+        keys.put(key, "session_key");
+      };
       tx.onerror = () => reject(tx.error);
     });
-    return key;
+  }
+
+  /** Encrypts any JSON value with the extension's key. */
+  static async seal(value) {
+    const key = await this._getKey();
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(value)));
+    return { iv: Array.from(iv), data: Array.from(new Uint8Array(data)) };
+  }
+
+  /** The value that seal() encrypted; throws when it cannot be read. */
+  static async unseal(sealed) {
+    const key = await this._getKey();
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: new Uint8Array(sealed.iv) }, key, new Uint8Array(sealed.data));
+    return JSON.parse(new TextDecoder().decode(plain));
+  }
+
+  /** An account's id; logins saved before ids existed get theirs from school and name. */
+  static idOf(session) {
+    return session.id || `${session.institute || "klik"}_${(session.user || "diak").replace(/\s+/g, "_")}`;
+  }
+
+  /** Whether two saved or loaded sessions are the same account. Names are not compared: students can share one. */
+  static isSame(a, b) {
+    return !!a && !!b && this.idOf(a) === this.idOf(b);
+  }
+
+  /**
+   * The id for a new login. `userId` is the student's id at the school from
+   * Kréta's token. A student who is saved already keeps that id, whatever it
+   * looks like, so their tokens and typed data stay with them. Without a user
+   * id nobody can be recognised, and a random id at least overwrites nobody.
+   */
+  static async idForLogin(institute, userId) {
+    if (!userId) return `${institute}_${crypto.randomUUID()}`;
+    const { pala_profiles: saved } = await chrome.storage.local.get("pala_profiles");
+    for (const profile of Array.isArray(saved) ? saved : []) {
+      if (profile.institute !== institute) continue;
+      const session = await this.decrypt(profile);
+      if (session && KretaApi.userIdOf(session.token) === userId) return this.idOf(profile);
+    }
+    return `${institute}_${userId}`;
   }
 
   /** Splits a session object into plaintext metadata + an encrypted secrets blob. */
   static async encrypt(session) {
     if (!session) return null;
     const { token, refresh_token, ...rest } = session;
-    const key = await this._getKey();
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const plaintext = new TextEncoder().encode(JSON.stringify({ token, refresh_token }));
-    const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext);
-    return {
-      ...rest,
-      _secure: {
-        iv: Array.from(iv),
-        data: Array.from(new Uint8Array(ciphertext)),
-      },
-    };
+    return { ...rest, _secure: await this.seal({ token, refresh_token }) };
   }
 
   /** Reconstructs the full session object (with plaintext token fields) for API use. */
@@ -697,11 +735,7 @@ class SecureSession {
     if (!stored) return null;
     if (!stored._secure) return stored; // legacy plaintext session; caller should re-save via encrypt()
     try {
-      const key = await this._getKey();
-      const iv = new Uint8Array(stored._secure.iv);
-      const data = new Uint8Array(stored._secure.data);
-      const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
-      const { token, refresh_token } = JSON.parse(new TextDecoder().decode(plainBuf));
+      const { token, refresh_token } = await this.unseal(stored._secure);
       const { _secure, ...rest } = stored;
       return { ...rest, token, refresh_token };
     } catch (e) {
@@ -716,13 +750,12 @@ class SecureSession {
       await chrome.storage.local.set({ pala_session: null });
       return;
     }
-    const profileId = session.id || `${session.institute || "klik"}_${(session.user || "diak").replace(/\s+/g, "_")}`;
-    const enriched = { ...session, id: profileId };
+    const enriched = { ...session, id: this.idOf(session) };
     const encrypted = await this.encrypt(enriched);
 
     const store = await chrome.storage.local.get("pala_profiles");
     const profiles = Array.isArray(store.pala_profiles) ? store.pala_profiles : [];
-    const idx = profiles.findIndex(p => p.id === profileId || (p.institute === enriched.institute && p.user === enriched.user));
+    const idx = profiles.findIndex(p => this.isSame(p, enriched));
     if (idx >= 0) {
       profiles[idx] = encrypted;
     } else {
@@ -744,19 +777,24 @@ class SecureSession {
     const store = await chrome.storage.local.get(["pala_session", "pala_profiles"]);
     const active = store.pala_session;
     if (active) {
+      const profiles = Array.isArray(store.pala_profiles) ? store.pala_profiles : [];
+      const remaining = profiles.filter(p => !this.isSame(p, active));
+      // Before anything slow: a page closed halfway must not leave typed data behind.
+      await StudentExtras.forget(this.idOf(active), remaining.length === 0);
       const session = await this.decrypt(active).catch(() => null);
       if (session?.refresh_token) await KretaApi.revokeToken(session.refresh_token);
-      const profiles = Array.isArray(store.pala_profiles) ? store.pala_profiles : [];
-      const remaining = profiles.filter(p => !(p.id === active.id || (p.institute === active.institute && p.user === active.user)));
       await chrome.storage.local.set({ pala_profiles: remaining });
+      await chrome.storage.local.set({ pala_session: null });
     }
     await chrome.storage.local.set({ pala_session: null });
+    await chrome.storage.local.remove(NOTIFIED_KEYS);
   }
 
   /** Reads and decrypts pala_session from chrome.storage.local. */
   static async load() {
     const store = await chrome.storage.local.get("pala_session");
-    return this.decrypt(store.pala_session);
+    const session = await this.decrypt(store.pala_session);
+    return session && { ...session, id: this.idOf(session) };
   }
 
   /** Returns all available profiles (saved encrypted profiles + Demo profile). */
@@ -767,16 +805,16 @@ class SecureSession {
     const activeSession = store.pala_session;
     const rawProfiles = Array.isArray(store.pala_profiles) ? [...store.pala_profiles] : [];
 
-    if (activeSession && !rawProfiles.some(p => p.id === activeSession.id)) {
+    if (activeSession && !rawProfiles.some(p => this.isSame(p, activeSession))) {
       rawProfiles.unshift(activeSession);
     }
 
     const items = rawProfiles.map(p => ({
-      id: p.id || `${p.institute || "klik"}_${p.user || "diak"}`,
+      id: this.idOf(p),
       user: p.user || "Kréta Diák",
       institute: p.institute || "",
       isDemo: false,
-      isActive: !useDemo && activeSession && (activeSession.id === p.id || activeSession.institute === p.institute)
+      isActive: !useDemo && this.isSame(p, activeSession)
     }));
 
     items.push({
@@ -798,15 +836,128 @@ class SecureSession {
     }
     const store = await chrome.storage.local.get("pala_profiles");
     const profiles = Array.isArray(store.pala_profiles) ? store.pala_profiles : [];
-    const target = profiles.find(p => (p.id || `${p.institute || "klik"}_${p.user || "diak"}`) === profileId);
+    const target = profiles.find(p => this.idOf(p) === profileId);
     if (target) {
-      await chrome.storage.local.remove(["pala_cached_data", "pala_last_fetch"]);
+      await chrome.storage.local.remove(["pala_cached_data", "pala_last_fetch", ...NOTIFIED_KEYS]);
       await chrome.storage.local.set({
         pala_session: target,
         pala_use_demo: false,
         pala_simulate_maintenance: false
       });
     }
+  }
+}
+
+/**
+ * The profile fields a student typed on the dashboard (tax id, TAJ number, bank
+ * account and so on), encrypted and kept apart by account id:
+ * pala_student_extras = { [accountId]: { iv, data } }.
+ *
+ * Older versions kept one plaintext set for the whole browser
+ * (pala_student_extra). Whose it is cannot be told: even an only login may have
+ * overwritten another student of the same school. So migrate() encrypts it as
+ * pala_unassigned_extra, and it belongs to nobody until a student claims it.
+ */
+class StudentExtras {
+  /** Changes run one at a time across all pages, so none overwrites another. */
+  static _inTurn(run) {
+    const locks = globalThis.navigator?.locks;
+    return locks ? locks.request("pala_student_extras", run) : run();
+  }
+
+  static async _all() {
+    const { pala_student_extras: all } = await chrome.storage.local.get("pala_student_extras");
+    return all || {};
+  }
+
+  static async _read(sealed) {
+    if (!sealed) return {};
+    try {
+      return await SecureSession.unseal(sealed);
+    } catch (e) {
+      // The key is gone (cleared browser data), so nobody can read this again.
+      // Any other error may pass, and must not look like "nothing saved".
+      if (e?.name === "OperationError") return {};
+      throw e;
+    }
+  }
+
+  static async load(accountId) {
+    return accountId ? this._read((await this._all())[accountId]) : {};
+  }
+
+  static async save(accountId, values) {
+    if (!accountId) throw new Error("Nincs bejelentkezett felhasználói munkamenet.");
+    const sealed = await SecureSession.seal(values);
+    await this._inTurn(async () => {
+      await chrome.storage.local.set({ pala_student_extras: { ...await this._all(), [accountId]: sealed } });
+    });
+  }
+
+  static clear(accountId) {
+    return this._inTurn(async () => {
+      const { [accountId]: _gone, ...rest } = await this._all();
+      await chrome.storage.local.set({ pala_student_extras: rest });
+    });
+  }
+
+  /**
+   * Logout: the unclaimed fields go, as they may be this student's, unless the
+   * student said they are not and another login is left to claim them. Then the
+   * student's own fields go.
+   */
+  static async forget(accountId, isLast) {
+    await this._inTurn(async () => {
+      const { pala_unassigned_extra: waiting } = await chrome.storage.local.get("pala_unassigned_extra");
+      if (!isLast && waiting?.declinedBy.includes(accountId)) return;
+      await chrome.storage.local.remove(["pala_unassigned_extra", "pala_student_extra"]);
+    });
+    await this.clear(accountId);
+  }
+
+  /** Encrypts the plaintext fields of an older version. Safe to run again at any time. */
+  static migrate() {
+    return this._inTurn(async () => {
+      const { pala_student_extra: old, pala_unassigned_extra: waiting } =
+        await chrome.storage.local.get(["pala_student_extra", "pala_unassigned_extra"]);
+      if (!old || waiting) return;
+      const fields = Object.keys(old).length;
+      // One write for both keys: the data is never missing and never there twice.
+      if (fields) {
+        const sealed = await SecureSession.seal(old);
+        await chrome.storage.local.set({ pala_unassigned_extra: { ...sealed, fields, declinedBy: [] }, pala_student_extra: null });
+      }
+      await chrome.storage.local.remove("pala_student_extra");
+    });
+  }
+
+  /** How many unclaimed fields to ask this student about, or null when there is nothing to ask. */
+  static async unassignedFor(accountId) {
+    if (!accountId) return null;
+    await this.migrate();
+    const { pala_unassigned_extra: waiting } = await chrome.storage.local.get("pala_unassigned_extra");
+    return waiting && !waiting.declinedBy.includes(accountId) ? waiting.fields : null;
+  }
+
+  /** "These are mine": the unclaimed fields move to this student. What they typed since wins. */
+  static claim(accountId) {
+    return this._inTurn(async () => {
+      const { pala_unassigned_extra: waiting } = await chrome.storage.local.get("pala_unassigned_extra");
+      if (!accountId || !waiting) return;
+      const all = await this._all();
+      const values = { ...await SecureSession.unseal(waiting), ...await this._read(all[accountId]) };
+      const sealed = await SecureSession.seal(values);
+      await chrome.storage.local.set({ pala_student_extras: { ...all, [accountId]: sealed }, pala_unassigned_extra: null });
+    });
+  }
+
+  /** "Not mine": this student is not asked again; the fields stay for the others. */
+  static decline(accountId) {
+    return this._inTurn(async () => {
+      const { pala_unassigned_extra: waiting } = await chrome.storage.local.get("pala_unassigned_extra");
+      if (!accountId || !waiting) return;
+      await chrome.storage.local.set({ pala_unassigned_extra: { ...waiting, declinedBy: [...waiting.declinedBy, accountId] } });
+    });
   }
 }
 
@@ -857,7 +1008,7 @@ class KretaApi {
   /**
    * Generates the official Kréta OAuth2 authorization URL.
    */
-  static getAuthorizeUrl(instituteCode, state) {
+  static getAuthorizeUrl(instituteCode, state, challenge) {
     const scopeEncoded = encodeURIComponent(OAUTH_SCOPE);
     const redirectEncoded = encodeURIComponent(REDIRECT_URI);
     const stateEncoded = encodeURIComponent(state || "pala_student_mobile");
@@ -867,7 +1018,7 @@ class KretaApi {
       `&response_type=code` +
       `&code_challenge_method=S256` +
       `&scope=${scopeEncoded}` +
-      `&code_challenge=${CODE_CHALLENGE}` +
+      `&code_challenge=${challenge}` +
       `&redirect_uri=${redirectEncoded}` +
       `&client_id=${CLIENT_ID}` +
       `&state=${stateEncoded}`;
@@ -889,10 +1040,18 @@ class KretaApi {
   static async startWebLogin(instituteCode) {
     if (!this.isValidInstituteCode(instituteCode)) throw new Error("Érvénytelen intézménykód.");
     const state = crypto.randomUUID();
+    // PKCE: a secret of this login only, so a code seen by another extension is useless to it.
+    const verifier = crypto.randomUUID() + crypto.randomUUID();
     await chrome.storage.local.set({
-      pala_pending_login: { institute: instituteCode, state }
+      pala_pending_login: { institute: instituteCode, state, verifier }
     });
-    return this.getAuthorizeUrl(instituteCode, state);
+    return this.getAuthorizeUrl(instituteCode, state, await this.pkceChallenge(verifier));
+  }
+
+  /** The S256 PKCE challenge of a verifier: base64url(SHA-256), no padding. */
+  static async pkceChallenge(verifier) {
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    return btoa(String.fromCharCode(...new Uint8Array(hash))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
 
   /**
@@ -900,9 +1059,10 @@ class KretaApi {
    */
   static async exchangeCodeForToken(code) {
     const tokenUrl = `${KRETA_IDP}/connect/token`;
+    const { pala_pending_login: pending } = await chrome.storage.local.get("pala_pending_login");
     const body = new URLSearchParams({
       code: code,
-      code_verifier: CODE_VERIFIER,
+      code_verifier: pending?.verifier || "",
       redirect_uri: REDIRECT_URI,
       client_id: CLIENT_ID,
       grant_type: "authorization_code"
@@ -927,8 +1087,30 @@ class KretaApi {
     return {
       access_token: data.access_token,
       refresh_token: data.refresh_token,
-      expires_at: Date.now() + (data.expires_in || 1200) * 1000
+      expires_at: Date.now() + (data.expires_in || 1200) * 1000,
+      user_id: this.tokenUserId(data)
     };
+  }
+
+  /**
+   * The student's id at their school from one of Kréta's tokens (a JWT), as
+   * text, or null when it holds none: a login must not fail over it. The
+   * signature is not checked, because the token comes from Kréta over HTTPS.
+   */
+  static userIdOf(token) {
+    try {
+      const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      const bytes = Uint8Array.from(atob(payload), c => c.charCodeAt(0));
+      const id = JSON.parse(new TextDecoder().decode(bytes))["kreta:institute_user_id"];
+      return String(id ?? "") || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /** The access token comes first: it is the one a saved login still has to compare with. */
+  static tokenUserId({ access_token, id_token }) {
+    return this.userIdOf(access_token) ?? this.userIdOf(id_token);
   }
 
   /** Revokes a refresh token at Kréta. Best effort: returns false on any failure. */
@@ -1025,7 +1207,9 @@ class KretaApi {
   static async refreshSession(session, force = false) {
     const run = async () => {
       const stored = await SecureSession.load();
-      const rotated = !!stored?.refresh_token && stored.id === session.id && stored.refresh_token !== session.refresh_token;
+      // Logged out or switched meanwhile: saving this session would make it active again.
+      if (!stored || stored.id !== session.id) return;
+      const rotated = !!stored.refresh_token && stored.refresh_token !== session.refresh_token;
       if (rotated) {
         session.token = stored.token;
         session.refresh_token = stored.refresh_token;
@@ -1038,106 +1222,33 @@ class KretaApi {
       session.token = refreshed.access_token;
       session.refresh_token = refreshed.refresh_token;
       session.expires_at = refreshed.expires_at;
-      await SecureSession.save(session);
+
+      const enriched = { ...session, id: SecureSession.idOf(session) };
+      // Encrypt before reading storage so no slow await sits between read and write.
+      const encrypted = await SecureSession.encrypt(enriched);
+
+      const store = await chrome.storage.local.get(["pala_session", "pala_profiles"]);
+      const isActive = SecureSession.isSame(store.pala_session, enriched);
+      const profiles = Array.isArray(store.pala_profiles) ? [...store.pala_profiles] : [];
+      const idx = profiles.findIndex(p => SecureSession.isSame(p, enriched));
+
+      if (isActive) {
+        if (idx >= 0) {
+          profiles[idx] = encrypted;
+        } else {
+          profiles.push(encrypted);
+        }
+        await chrome.storage.local.set({ pala_session: encrypted, pala_profiles: profiles });
+      } else if (idx >= 0) {
+        profiles[idx] = encrypted;
+        await chrome.storage.local.set({ pala_profiles: profiles });
+      } else if (refreshed.refresh_token) {
+        try {
+          await this.revokeToken(refreshed.refresh_token);
+        } catch (_) {}
+      }
     };
     return navigator.locks ? navigator.locks.request("pala_token_refresh", run) : run();
-  }
-
-  /**
-   * Direct credentials login simulation via OAuth2 code extraction.
-   */
-  static async login(instituteCode, username, password) {
-    const authorizeUrl = this.getAuthorizeUrl(instituteCode);
-
-    // Step 1: Request the login page to extract CSRF token and return URL
-    const step1Res = await fetch(authorizeUrl, {
-      method: "GET",
-      credentials: "include"
-    });
-
-    if (!step1Res.ok) {
-      throw new Error(`Nem sikerült elérni a Kréta IDP szerverét (${step1Res.status}).`);
-    }
-
-    const html = await step1Res.text();
-    const tokenMatch = html.match(/name="__RequestVerificationToken"[^>]+value="([^"]+)"/);
-    const returnUrlMatch = html.match(/name="ReturnUrl"[^>]+value="([^"]+)"/);
-
-    if (!tokenMatch || !returnUrlMatch) {
-      throw new Error("Nem sikerült kinyerni az azonosítási tokent. Kérlek próbáld a Webes Bejelentkezést!");
-    }
-
-    const requestToken = tokenMatch[1];
-    const returnUrl = returnUrlMatch[1].replace(/&amp;/g, "&");
-
-    // Step 2: Submit credentials to Kréta IDP Account/Login
-    const loginPostUrl = `${KRETA_IDP}/Account/Login?ReturnUrl=${encodeURIComponent(returnUrl)}`;
-    const postBody = new URLSearchParams({
-      UserName: username,
-      Password: password,
-      InstituteCode: instituteCode,
-      __RequestVerificationToken: requestToken,
-      ReturnUrl: returnUrl,
-      loginType: "InstituteLogin",
-      button: "login"
-    });
-
-    const step2Res = await fetch(loginPostUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded"
-      },
-      body: postBody.toString(),
-      credentials: "include"
-    });
-
-    // Step 3: Check response and look for callback URL or code
-    let redirectUrl = step2Res.url;
-    let code = null;
-
-    if (redirectUrl.includes("code=")) {
-      const urlObj = new URL(redirectUrl.replace("#", "?"));
-      code = urlObj.searchParams.get("code");
-    }
-
-    if (!code) {
-      const step2Text = await step2Res.text();
-      const callbackMatch = step2Text.match(/href="(\/connect\/authorize\/callback[^"]+)"/);
-      if (callbackMatch) {
-        const callbackUrl = `${KRETA_IDP}${callbackMatch[1].replace(/&amp;/g, "&")}`;
-        const step3Res = await fetch(callbackUrl, {
-          method: "GET",
-          credentials: "include"
-        });
-        if (step3Res.url.includes("code=")) {
-          const urlObj = new URL(step3Res.url.replace("#", "?"));
-          code = urlObj.searchParams.get("code");
-        } else {
-          const step3Text = await step3Res.text();
-          const finalMatch = step3Text.match(/code=([a-zA-Z0-9_\-\.]+)/);
-          if (finalMatch) code = finalMatch[1];
-        }
-      }
-    }
-
-    if (!code) {
-      let kretaError = "";
-      try {
-        const step2Text = await step2Res.text();
-        const errListMatch = step2Text.match(/<div class="[^"]*validation-summary-errors[^"]*">([\s\S]*?)<\/div>/i) ||
-                             step2Text.match(/<li[^>]*>(.*?)<\/li>/i);
-        if (errListMatch) {
-          kretaError = errListMatch[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-          kretaError = kretaError.replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-                                 .replace(/&#([0-9]+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)));
-        }
-      } catch (_) {}
-
-      throw new Error(kretaError || "Hibás intézmény, felhasználónév vagy jelszó! Használd az intézménykeresőt az iskola pontos kiválasztásához, vagy a Webes Bejelentkezést.");
-    }
-
-    // Step 4: Exchange code for OAuth tokens
-    return await this.exchangeCodeForToken(code);
   }
 
   /**
@@ -1294,6 +1405,7 @@ class KretaApi {
     return {
       student: student || null,
       grades: sortedGrades,
+      gradesLoaded: Array.isArray(grades),
       timetable: sortedTimetable,
       weekType: KretaApi.weekTypeLabel(weekOrder, monday),
       homework: Array.isArray(homework) ? homework : [],
@@ -1402,6 +1514,23 @@ class KretaApi {
       content: msg.szoveg || "",
       attachments: Array.isArray(msg.csatolmanyok) ? msg.csatolmanyok : []
     };
+  }
+
+  /** Marks inbox items (postaladaelem ids) read at e-Ügyintézés; true when Kréta accepted it. */
+  static async markMessagesRead(token, ids) {
+    try {
+      const res = await fetch(`${KRETA_ADMIN}/api/v1/kommunikacio/postaladaelemek/olvasott`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${token}`, "apiKey": KRETA_API_KEY, "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ isOlvasott: true, postaladaElemAzonositoLista: ids }),
+        signal: AbortSignal.timeout(3500)
+      });
+      return res.ok;
+    } catch (e) {
+      console.warn("markMessagesRead error:", e);
+      return false;
+    }
   }
 
   /**
@@ -1519,8 +1648,7 @@ class KretaApi {
       }));
     } catch (e) {
       console.warn("getQuestionnaires error:", e);
-      const demo = this.getDemoDataset();
-      return demo.questionnaires;
+      return [];
     }
   }
 
@@ -1585,8 +1713,11 @@ class KretaApi {
         }
       }
 
-      // 4. Save to local cache if valid data was fetched
-      if (data && (data.student || Array.isArray(data.grades))) {
+      // Every endpoint refused (a 403 block page, not JSON): an outage, not an empty account.
+      if (!data?.student && !data?.grades?.length) throw outageError(0);
+
+      // 4. Save to local cache, unless another account became active meanwhile
+      if ((await SecureSession.load())?.id === session.id) {
         await chrome.storage.local.set({
           pala_cached_data: data,
           pala_last_fetch: Date.now(),
@@ -1617,9 +1748,7 @@ class KretaApi {
       }
       if (err.isMaintenance || err.status === 502 || err.status === 503 || err.status === 504) {
         await chrome.storage.local.set({
-          pala_maintenance_mode: true,
-          pala_maintenance_detected_at: Date.now(),
-          pala_maintenance_status: err.status || 503
+          pala_maintenance_mode: true
         });
         if (store.pala_cached_data) {
           return {
@@ -2017,9 +2146,10 @@ class KretaApi {
   // Exports. One CSV and one iCalendar writer for the whole extension, in the
   // same formats as the Dart side (lib/utils/csv.dart, lib/utils/ics_exporter.dart).
 
-  /** CSV: UTF-8 BOM (Excel accents), ';' (Hungarian Excel), every value quoted, CRLF. */
+  /** CSV: UTF-8 BOM (Excel accents), ';' (Hungarian Excel), every value quoted, formulas defused, CRLF. */
   static toCsv(header, rows) {
-    const field = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    // A leading = + - @ makes Excel run the cell as a formula; an apostrophe keeps it text.
+    const field = v => `"${String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
     const bom = String.fromCharCode(0xFEFF);
     return bom + [header.join(";"), ...rows.map(r => r.map(field).join(";"))].join("\r\n") + "\r\n";
   }
