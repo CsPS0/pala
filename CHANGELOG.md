@@ -7,7 +7,7 @@ A formátum a [Keep a Changelog](https://keepachangelog.com/hu/1.0.0/) elvein al
 
 ## [2.0.0] - 2026-12-31
 
-Valószínűleg ez az utolsó nagyobb Pala-frissítés: én visszatérek a Firkához és annak rendszeréhez. Kisebb javítások később még jöhetnek. Köszönöm, hogy használjátok a Palát!
+Valószínűleg ez az utolsó nagyobb Pala-frissítés: én visszatérek a [Firkához](https://firka.app) és annak rendszeréhez ([forráskód](https://git.firka.app/firka/firka)). Kisebb javítások később még jöhetnek. Köszönöm azoknak, akik valamilyen szinten is érdeklődtek a projekt iránt, főleg a terminálos és az extensionös része iránt!
 
 Az első kiadás a Pala néven: böngésző-kiterjesztés és terminálos alkalmazás (TUI). A mobil- és asztali alkalmazás ebben a kiadásban már nem kap telepítőt (APK, `Pala.ipa`, Windows telepítő, DMG, AppImage); a forráskódja az `app/` mappában marad.
 
