@@ -12,15 +12,15 @@ MD5sum: 43c257d5afd2c767b142972210789038
 Description: Terminal-based client for the Hungarian Kréta electronic school diary system.
 
 Package: pala
-Version: 0.0.0+test
+Version: 2.0.0
 Architecture: amd64
 Maintainer: Solti Csongor Péter <csps0@users.noreply.github.com>
 Priority: optional
 Section: utils
-Filename: pool/main/p/pala/pala_0.0.0+test_amd64.deb
-Size: 2819796
-SHA256: d7bbe32617005d34235c909c10b661c5303e7a215de0ece40610c9e67b91e44e
-SHA1: 4cad2f4507ecde31e3a67b6c2116afec33e20cac
-MD5sum: 3cca1faceb173064add37bb2dac16e78
+Filename: pool/main/p/pala/pala_2.0.0_amd64.deb
+Size: 2855300
+SHA256: e50ad7b821be354ed976258a00f896f77b0b5874092f876febcef2919a87dfbc
+SHA1: ecaa1e49e6302eb0ab53d561d3f72731a25f148a
+MD5sum: fd17a7cb87e5a010dc9d231293c1b4c7
 Description: Interaktív terminálos felület (TUI) a Kréta e-napló rendszerhez.
 

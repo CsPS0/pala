@@ -1,17 +1,17 @@
 Codename: stable
-Date: Sun, 18 Oct 2026 17:35:49 UTC
+Date: Thu, 31 Dec 2026 14:45:30 UTC
 Architectures: amd64
 Components: main
 Description: CsPS0/pala
 MD5Sum:
- 9fbb40a2cb678a44979bc7e3013e8cb3 946 main/binary-amd64/Packages
- 08cb8c5e60136344e7d83d09d4c0b95c 561 main/binary-amd64/Packages.gz
+ e2d8706ccdf7335aabbee06d01a12c7c 936 main/binary-amd64/Packages
+ 6ad50f758267a4a9cd5efdd64c7e5a30 558 main/binary-amd64/Packages.gz
  1ee254f2becdfec6059b4c3cccd1af61 60 main/binary-amd64/Release
 SHA1:
- f9b0da6540ca844943f975f076e9a05855a3b1a9 946 main/binary-amd64/Packages
- a82e8f480199893e2c394111fe80d26a071d44a9 561 main/binary-amd64/Packages.gz
+ 1d562013d0372d37ea1394c51e0acd188d645dc6 936 main/binary-amd64/Packages
+ c205ada5c634160d08bdf58dfa132e80dfeaed23 558 main/binary-amd64/Packages.gz
  822cae76a8e648cde0b2d10a3f8d5c4a835cfe6d 60 main/binary-amd64/Release
 SHA256:
- 74caadbfe250dd92a39554dbe40e4a21ecb00a559b2259b6ee9de13ac590d54b 946 main/binary-amd64/Packages
- cf71d32f9374f67c8d0d0f7a1d35bc93fe3dd4c5a1b81d60760b4e75bd1b6f0f 561 main/binary-amd64/Packages.gz
+ b2bb9e22025a1cd3ea15d8dfd86422a6a008bdd40f5448f279e26a1e4767b635 936 main/binary-amd64/Packages
+ 93b3c569bc9e3b490150262f6f0995443575f2d1ecc8019104a358b5f4b32ea4 558 main/binary-amd64/Packages.gz
  29e482d713efcd1c0f862f8646535b4d038757a5df93c96d38d886791b008901 60 main/binary-amd64/Release
