@@ -171,7 +171,7 @@ jobs:
           path: deb_packages
           
       - name: Generate APT Repository
-        uses: smeinecke/apt-repo-action@f7bfcf90edda137bd1c808863ae2bc24cea959df # v2.2.1
+        uses: smeinecke/apt-repo-action@89e0cda55fc16a3893dcf9b82509b43f504a55ac # v2.3.1
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           repo_supported_arch: amd64
